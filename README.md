@@ -1,0 +1,55 @@
+<img src="app/web/static/logo.svg" alt="" width="64" height="64">
+
+# Kasboek
+
+Een lokale webapp voor je eigen financiën. Kasboek leest bank-CSV's in (ING betaal- en
+spaarrekening), laat je transacties labelen en toont overzichten en statistieken. Alles
+draait op je eigen computer of NAS: geen account, geen cloud, geen externe verbindingen.
+
+## Wat kan het?
+
+- **Importeren** van ING-exports, met voorbeeld vooraf en zonder dubbele transacties bij
+  overlappende bestanden. Een import is terug te draaien.
+- **Zoeken en labelen**: filteren op tekst, periode, bedrag, rekening, label en meer;
+  alle resultaten in één keer labelen. **Labelregels** labelen nieuwe imports automatisch.
+- **Overzicht**: inkomsten, uitgaven, spaarquote en vermogen per periode, met grafieken.
+- **Statistieken**: per label, verdeling, trend, jaren vergelijken, tegenpartijen,
+  terugkerende betalingen en patronen. Vanuit elke grafiek klik je door naar de transacties.
+- **Rekeningen zonder import** (bijv. sparen bij een andere bank): overboekingen worden
+  gespiegeld en je voegt zelf rente toe, zodat saldo en vermogen kloppen.
+- **CSV-export** van iedere zoekopdracht en een **database-backup** via Beheer.
+
+Overboekingen tussen je eigen rekeningen tellen niet mee als inkomsten of uitgaven.
+
+## Starten
+
+Nodig: Docker met Docker Compose.
+
+```bash
+cp .env.example .env    # optioneel: poort en bereikbaarheid aanpassen
+docker compose up -d --build
+```
+
+Open daarna <http://127.0.0.1:8765>. De database staat in `data/kasboek.db` en wordt bij
+het starten automatisch aangemaakt of bijgewerkt.
+
+**Bijwerken:** `git pull` en daarna opnieuw `docker compose up -d --build`.
+
+> Kasboek heeft geen inlog. Zet `KASBOEK_BIND_ADDRESS=0.0.0.0` alleen als je het vanaf
+> andere apparaten in je thuisnetwerk wilt gebruiken, en zet de poort nooit open naar
+> internet.
+
+## Backup terugzetten
+
+Download een backup via **Beheer**. Terugzetten: `docker compose down`, de backup kopiëren
+naar `data/kasboek.db`, en `docker compose up -d`.
+
+## Ontwikkelen
+
+```bash
+pip install -r requirements-dev.txt
+ruff format . && ruff check . && mypy app && pytest
+```
+
+De volledige specificatie staat in [SPEC.md](SPEC.md), de werkafspraken en codeerregels in
+[CLAUDE.md](CLAUDE.md). Een nieuwe bank toevoegen: zie "Nieuwe bank of financiële instelling toevoegen" in CLAUDE.md.
