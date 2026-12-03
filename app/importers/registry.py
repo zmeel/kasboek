@@ -1,12 +1,14 @@
 """All known importers, and detection of the right one from a file's header."""
 
 from app.importers.base import Importer
+from app.importers.degiro_account import DegiroAccountImporter
 from app.importers.ing_checking import IngCheckingImporter
 from app.importers.ing_savings import IngSavingsImporter
 
 IMPORTERS: list[Importer] = [
     IngCheckingImporter(),
     IngSavingsImporter(),
+    DegiroAccountImporter(),
 ]
 
 
