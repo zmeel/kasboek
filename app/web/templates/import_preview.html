@@ -20,7 +20,13 @@
   <div class="tile"><span class="tile-label">Nieuw</span><span class="tile-value">{{ preview.rows_new }}</span></div>
   <div class="tile"><span class="tile-label">Al aanwezig</span><span class="tile-value">{{ preview.rows_duplicate }}</span></div>
   <div class="tile"><span class="tile-label">Niet leesbaar</span><span class="tile-value">{{ preview.errors | length }}</span></div>
+  {% if preview.rows_skipped %}
+  <div class="tile"><span class="tile-label">Overgeslagen</span><span class="tile-value">{{ preview.rows_skipped }}</span></div>
+  {% endif %}
 </section>
+{% if preview.rows_skipped %}
+<p class="muted">Overgeslagen regels zijn geen boekingen, zoals interne verschuivingen binnen de bank of bedragen van € 0,00.</p>
+{% endif %}
 
 {% if preview.errors %}
 <section class="panel">

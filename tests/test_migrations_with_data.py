@@ -98,3 +98,35 @@ def insert_version_4_rows(connection: Connection) -> None:
     ]
     for statement in statements:
         connection.execute(text(statement))
+
+
+def test_downgrade_from_version_5_keeps_transactions_and_accounts(tmp_path: Path) -> None:
+    db_path = tmp_path / "old.db"
+    command.upgrade(alembic_config(db_path), "0001")
+    engine = create_db_engine(db_path)
+    with engine.begin() as connection:
+        insert_version_1_rows(connection)
+    command.upgrade(alembic_config(db_path), "head")
+    with engine.begin() as connection:
+        insert_version_5_rows(connection)
+    command.downgrade(alembic_config(db_path), "0004")
+    with engine.connect() as connection:
+        counts = [
+            connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
+            for table in ("accounts", "transactions")
+        ]
+        violations = connection.execute(text("PRAGMA foreign_key_check")).all()
+    engine.dispose()
+    assert (counts, violations) == ([1, 2], [])
+
+
+def insert_version_5_rows(connection: Connection) -> None:
+    """An alias number, a transaction flagged by the importer and a valuation."""
+    statements = [
+        "UPDATE accounts SET alias_number = 'NL00TEST0000000009' WHERE id = 1",
+        "UPDATE transactions SET is_internal_by_import = 1 WHERE id = 1",
+        "INSERT INTO account_valuations (account_id, valuation_date, positions_value_cents,"
+        " source, created_at) VALUES (1, '2026-01-31', 1000, 'manual', '2026-01-31')",
+    ]
+    for statement in statements:
+        connection.execute(text(statement))

@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, cast
 
@@ -10,8 +10,8 @@ from sqlalchemy import CursorResult, delete, exists, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, ImportBatch, Transaction
-from app.importers.base import Importer, NormalizedTransaction
+from app.db.models import Account, AccountValuation, ImportBatch, Transaction
+from app.importers.base import Importer, NormalizedTransaction, NumberedTransaction, RowError
 from app.importers.csv_reading import CsvContent, read_csv, to_record
 from app.importers.fingerprint import fingerprints
 from app.importers.registry import detect_importer, importer_by_name
@@ -21,14 +21,6 @@ from app.services.transfer_service import mark_internal_transfers
 
 class AlreadyImportedError(ValueError):
     """Exactly this file has been imported before."""
-
-
-@dataclass(frozen=True)
-class RowError:
-    """A line that could not be read, with the reason (in Dutch)."""
-
-    line_number: int
-    message: str
 
 
 @dataclass(frozen=True)
@@ -49,11 +41,12 @@ class ParsedFile:
     importer: Importer
     rows: list[ParsedRow]
     errors: list[RowError]
+    skipped: int
 
     @property
     def rows_total(self) -> int:
         """Number of data lines in the file."""
-        return len(self.rows) + len(self.errors)
+        return len(self.rows) + len(self.errors) + self.skipped
 
 
 @dataclass(frozen=True)
@@ -66,6 +59,7 @@ class ImportPreview:
     rows_total: int
     rows_new: int
     rows_duplicate: int
+    rows_skipped: int
     errors: list[RowError]
     account_numbers: list[str]
     first_date: date | None
@@ -84,29 +78,41 @@ def parse_file(filename: str, content: bytes) -> ParsedFile:
     """Read and parse an upload. Raises ValueError (Dutch message) for unusable files."""
     csv_content = read_csv(content)
     importer = detect_importer(csv_content.header)
-    parsed, errors = parse_rows(importer, csv_content)
-    prints = fingerprints(transaction for _, transaction in parsed)
+    lines = parse_rows(importer, csv_content)
+    kept, finish_errors = importer.finish(lines.parsed)
+    prints = fingerprints(item.transaction for item in kept)
     rows = [
-        ParsedRow(line_number, transaction, fingerprint)
-        for (line_number, transaction), fingerprint in zip(parsed, prints, strict=True)
+        ParsedRow(item.line_number, item.transaction, fingerprint)
+        for item, fingerprint in zip(kept, prints, strict=True)
     ]
-    return ParsedFile(filename, hashlib.sha256(content).hexdigest(), importer, rows, errors)
+    errors = sorted(lines.errors + finish_errors, key=lambda error: error.line_number)
+    sha256 = hashlib.sha256(content).hexdigest()
+    return ParsedFile(filename, sha256, importer, rows, errors, lines.skipped)
 
 
-def parse_rows(
-    importer: Importer, csv_content: CsvContent
-) -> tuple[list[tuple[int, NormalizedTransaction]], list[RowError]]:
+@dataclass
+class ParsedLines:
+    """The result of reading every data line on its own."""
+
+    parsed: list[NumberedTransaction] = field(default_factory=list)
+    errors: list[RowError] = field(default_factory=list)
+    skipped: int = 0
+
+
+def parse_rows(importer: Importer, csv_content: CsvContent) -> ParsedLines:
     """Parse every data line; collect the ones that fail instead of stopping."""
-    parsed: list[tuple[int, NormalizedTransaction]] = []
-    errors: list[RowError] = []
+    lines = ParsedLines()
     for row in csv_content.rows:
         try:
             transaction = importer.parse_row(to_record(csv_content.header, row))
         except ValueError as error:
-            errors.append(RowError(row.line_number, str(error)))
+            lines.errors.append(RowError(row.line_number, str(error)))
+            continue
+        if transaction is None:
+            lines.skipped += 1
         else:
-            parsed.append((row.line_number, transaction))
-    return parsed, errors
+            lines.parsed.append(NumberedTransaction(row.line_number, transaction))
+    return lines
 
 
 def preview_import(session: Session, filename: str, content: bytes) -> ImportPreview:
@@ -121,6 +127,7 @@ def preview_import(session: Session, filename: str, content: bytes) -> ImportPre
         rows_total=parsed.rows_total,
         rows_new=len(parsed.rows) - duplicates,
         rows_duplicate=duplicates,
+        rows_skipped=parsed.skipped,
         errors=parsed.errors,
         account_numbers=account_numbers(parsed),
         first_date=min(dates, default=None),
@@ -146,11 +153,15 @@ def run_import(session: Session, filename: str, content: bytes) -> ImportBatch:
 def delete_import_batch(session: Session, batch_id: int) -> bool:
     """Undo an import: remove the batch, its transactions and imported accounts left empty.
 
-    Accounts the user added by hand stay, even without transactions.
+    Accounts the user added by hand stay, even without transactions, and so do accounts
+    with valuations (they hold work of the user).
     """
     result = session.execute(delete(ImportBatch).where(ImportBatch.id == batch_id))
     has_transactions = exists().where(Transaction.account_id == Account.id)
-    session.execute(delete(Account).where(~has_transactions, Account.is_manual.is_(False)))
+    has_valuations = exists().where(AccountValuation.account_id == Account.id)
+    session.execute(
+        delete(Account).where(~has_transactions, ~has_valuations, Account.is_manual.is_(False))
+    )
     mark_internal_transfers(session)
     session.commit()
     return cast(CursorResult[Any], result).rowcount > 0
@@ -247,6 +258,7 @@ def row_values(row: ParsedRow) -> dict[str, Any]:
         "transaction_type": transaction.transaction_type,
         "balance_after_cents": transaction.balance_after_cents,
         "bank_tag": transaction.bank_tag,
+        "is_internal_by_import": transaction.is_internal_transfer,
         "fingerprint": row.fingerprint,
         "raw_data": json.dumps(transaction.raw, ensure_ascii=False),
     }

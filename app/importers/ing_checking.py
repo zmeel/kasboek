@@ -2,7 +2,7 @@
 
 import re
 
-from app.importers.base import NormalizedTransaction
+from app.importers.base import NormalizedTransaction, NumberedTransaction, RowError, unchanged
 from app.importers.fields import (
     clean_text,
     normalize_account_number,
@@ -67,6 +67,12 @@ class IngCheckingImporter:
             bank_tag=clean_text(row["Tag"]),
             raw=dict(row),
         )
+
+    def finish(
+        self, rows: list[NumberedTransaction]
+    ) -> tuple[list[NumberedTransaction], list[RowError]]:
+        """Every line stands on its own."""
+        return unchanged(rows)
 
 
 def require_account_number(value: str) -> str:

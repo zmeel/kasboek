@@ -28,6 +28,10 @@ ORIGIN_IMPORT = "import"
 ORIGIN_MIRROR = "mirror"
 ORIGIN_MANUAL = "manual"
 TRANSACTION_ORIGINS = (ORIGIN_IMPORT, ORIGIN_MIRROR, ORIGIN_MANUAL)
+# Where a valuation of investments comes from: a portfolio export or typed in by hand.
+VALUATION_PORTFOLIO = "portfolio"
+VALUATION_MANUAL = "manual"
+VALUATION_SOURCES = (VALUATION_PORTFOLIO, VALUATION_MANUAL)
 
 # Explicit constraint names keep Alembic migrations predictable on SQLite.
 NAMING_CONVENTION = {
@@ -64,9 +68,15 @@ class Account(Base):
     currency: Mapped[str] = mapped_column(String(3), server_default=DEFAULT_CURRENCY)
     is_own: Mapped[bool] = mapped_column(server_default=true())
     is_manual: Mapped[bool] = mapped_column(server_default=false())
+    # Another number of the same account, such as the IBAN deposits are sent to when the
+    # export itself has no account number (DEGIRO). Transfers to it are internal too.
+    alias_number: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
+    valuations: Mapped[list["AccountValuation"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     @property
     def display_name(self) -> str:
@@ -123,6 +133,8 @@ class Transaction(Base):
     bank_tag: Mapped[str | None] = mapped_column(Text)
     is_internal_transfer: Mapped[bool] = mapped_column(server_default=false())
     is_internal_transfer_manual: Mapped[bool] = mapped_column(server_default=false())
+    # The importer knows it is not income or expense (a share purchase, a deposit).
+    is_internal_by_import: Mapped[bool] = mapped_column(server_default=false())
     fingerprint: Mapped[str] = mapped_column(String(64))
     raw_data: Mapped[str] = mapped_column(Text)
     origin: Mapped[str] = mapped_column(Text, server_default=ORIGIN_IMPORT)
@@ -136,6 +148,27 @@ class Transaction(Base):
     label_links: Mapped[list["TransactionLabel"]] = relationship(
         back_populates="transaction", cascade="all, delete-orphan", passive_deletes=True
     )
+
+
+class AccountValuation(Base):
+    """Value of the investments (positions, without cash) of an account on a date."""
+
+    __tablename__ = "account_valuations"
+    __table_args__ = (
+        UniqueConstraint("account_id", "valuation_date"),
+        CheckConstraint(f"source IN {VALUATION_SOURCES}", name="valid_source"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    valuation_date: Mapped[date] = mapped_column(Date)
+    positions_value_cents: Mapped[int]
+    # The cash the portfolio export reported, to compare with the imported balance.
+    reported_cash_cents: Mapped[int | None]
+    source: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    account: Mapped[Account] = relationship(back_populates="valuations")
 
 
 class Label(Base):

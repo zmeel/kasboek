@@ -59,4 +59,21 @@ def to_record(header: list[str], row: CsvRow) -> dict[str, str]:
     """Combine a row with the header. Raises ValueError if the column count differs."""
     if len(row.fields) != len(header):
         raise ValueError(f"Verwacht {len(header)} kolommen, gevonden {len(row.fields)}.")
-    return dict(zip(header, row.fields, strict=True))
+    return dict(zip(column_names(header), row.fields, strict=True))
+
+
+def column_names(header: list[str]) -> list[str]:
+    """The header with a unique name for every unnamed column.
+
+    DEGIRO puts currency and amount in two columns of which only the first has a name:
+    "Mutatie", "" becomes "Mutatie", "Mutatie (vervolg)". An unnamed first column is "Kolom 1".
+    """
+    names: list[str] = []
+    for position, name in enumerate(header):
+        if name:
+            names.append(name)
+        elif names:
+            names.append(f"{names[-1]} (vervolg)")
+        else:
+            names.append(f"Kolom {position + 1}")
+    return names
