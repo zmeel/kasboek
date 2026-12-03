@@ -122,6 +122,32 @@ def test_label_filter_limits_the_statistics(client: TestClient, session: Session
     assert chart_json(html, "trend-data")["datasets"][0]["values"] == [4500, 0, 0]
 
 
+@pytest.mark.parametrize("view", list(View))
+@pytest.mark.parametrize(
+    "label_filter",
+    ["label={id}", "label={id}&labelmodus=alle", "niet_label={id}", "zonder_label=1"],
+)
+def test_every_view_renders_with_label_filters(
+    client: TestClient, session: Session, view: View, label_filter: str
+) -> None:
+    groceries = seed(session)
+    query = label_filter.format(id=groceries.id)
+    response = client.get(f"/statistieken?weergave={view.value}&{query}&q=w&{QUARTER}")
+    assert response.status_code == 200
+
+
+def test_labels_view_with_label_filters(client: TestClient, session: Session) -> None:
+    groceries = seed(session)
+    only = chart_json(
+        client.get(f"/statistieken?label={groceries.id}&{QUARTER}").text, "labels-data"
+    )
+    assert [item["name"] for item in only["datasets"]] == ["Boodschappen"]
+    others = client.get(f"/statistieken?niet_label={groceries.id}&{QUARTER}").text
+    assert [item["name"] for item in chart_json(others, "labels-data")["datasets"]] == [
+        "Zonder label"
+    ]
+
+
 def test_dates_from_the_transaction_list_become_a_custom_period() -> None:
     selection = selection_for("van=2026-02-01&tot=2026-02-28&q=winkel")
     assert selection.period.choice == PeriodChoice.CUSTOM

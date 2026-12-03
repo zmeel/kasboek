@@ -10,6 +10,7 @@ from datetime import date
 from enum import StrEnum
 
 from sqlalchemy import ColumnElement, Integer, Select, cast, exists, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app.db.models import Transaction, TransactionLabel
 from app.money import parse_amount
@@ -158,12 +159,15 @@ def label_conditions(search: TransactionFilter) -> list[Condition]:
 
 
 def has_label_among(label_ids: tuple[int, ...]) -> Condition:
-    """The transaction has one of these labels; with no ids: has any label at all."""
-    link = select(TransactionLabel.transaction_id).where(
-        TransactionLabel.transaction_id == Transaction.id
-    )
+    """The transaction has one of these labels; with no ids: has any label at all.
+
+    The subquery uses its own alias of transaction_labels, so it also works inside a query
+    that joins transaction_labels itself (statistics per label).
+    """
+    own_link = aliased(TransactionLabel)
+    link = select(own_link.transaction_id).where(own_link.transaction_id == Transaction.id)
     if label_ids:
-        link = link.where(TransactionLabel.label_id.in_(label_ids))
+        link = link.where(own_link.label_id.in_(label_ids))
     return exists(link)
 
 
