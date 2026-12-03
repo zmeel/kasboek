@@ -61,8 +61,14 @@ body {
 }
 
 .site-header a { color: var(--text); text-decoration: none; }
-.site-header nav { display: flex; gap: 1rem; flex-wrap: wrap; }
-.brand { font-weight: 700; color: var(--accent) !important; }
+.site-header nav { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; }
+@media (max-width: 40rem) {
+  /* Phone: logo on its own line, the menu below it across the full width. */
+  .site-header { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+}
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1.15rem; }
+.brand img { display: block; border-radius: 6px; }
+.brand strong { color: var(--accent); }
 
 .content { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem; }
 
