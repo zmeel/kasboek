@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount %}
+{% block title %}Waarde {{ account.display_name }} · Kasboek{% endblock %}
+{% block content %}
+<p><a href="/rekeningen">← Rekeningen</a></p>
+<h1>Waarde {{ account.display_name }}</h1>
+<p class="muted">{{ account.institution }} · beleggingsrekening</p>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+
+{% set positions = overview.positions_cents %}
+<section class="tiles tiles-wide" aria-label="Kerncijfers">
+  <div class="tile">
+    <span class="tile-label">Waarde vandaag (geschat)</span>
+    <span class="tile-value">{{ overview.balance_cents | euro if overview.balance_cents is not none else "–" }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Beleggingen</span>
+    <span class="tile-value">{{ positions | euro if positions is not none else "–" }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Geld (saldo uit import)</span>
+    <span class="tile-value">{{ (overview.balance_cents - (positions or 0)) | euro if overview.balance_cents is not none else "–" }}</span>
+  </div>
+</section>
+<p class="muted small">Tussen twee waarderingen telt Kasboek aankopen op en verkopen af tegen de prijs die je betaalde of ontving;
+  koersstijgingen en -dalingen zie je pas bij de volgende waardering.{% if not valuations %} Zonder waardering is de
+  waarde van je beleggingen de aankoopprijs.{% endif %}</p>
+
+<section class="panel">
+  <h2>Portefeuille-export van DEGIRO</h2>
+  <p class="muted">Download in DEGIRO bij <strong>Portefeuille</strong> de export als CSV en kies de datum van die export.
+    Kasboek gebruikt alleen de totale waarde van je posities in euro.</p>
+  <form method="post" action="/rekeningen/{{ account.id }}/waarde/portefeuille" enctype="multipart/form-data" class="filter-row">
+    <label>Datum <input type="date" name="valuation_date" value="{{ today }}" max="{{ today }}" required></label>
+    <label class="grow">Bestand <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <div class="actions"><button type="submit">Opslaan</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Totale waarde invullen</h2>
+  <p class="muted">De totale waarde van de rekening (beleggingen plus geld) zoals je die bij de bank ziet.</p>
+  <form method="post" action="/rekeningen/{{ account.id }}/waarde/totaal" class="filter-row">
+    <label>Datum <input type="date" name="valuation_date" value="{{ today }}" max="{{ today }}" required></label>
+    <label>Totale waarde <input type="text" name="total" inputmode="decimal" placeholder="12.345,67" required></label>
+    <div class="actions"><button type="submit">Opslaan</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Waarderingen</h2>
+  {% if valuations %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Datum</th><th>Bron</th><th class="num">Beleggingen</th><th class="num">Geld</th><th class="num">Totaal</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for item in valuations %}
+      {% set valuation = item.valuation %}
+      <tr>
+        <td class="nowrap">{{ valuation.valuation_date | dutch_date }}</td>
+        <td>{{ "Portefeuille-export" if valuation.source == "portfolio" else "Met de hand" }}</td>
+        <td class="num nowrap">{{ amount(valuation.positions_value_cents) }}</td>
+        <td class="num nowrap">
+          {{ amount(item.cash_cents) if item.cash_cents is not none else "–" }}
+          {% if valuation.reported_cash_cents is not none and valuation.reported_cash_cents != item.cash_cents %}
+          <div class="muted small">export: {{ valuation.reported_cash_cents | euro }}</div>
+          {% endif %}
+        </td>
+        <td class="num nowrap">{{ amount(item.total_cents) }}</td>
+        <td>
+          <form method="post" action="/rekeningen/{{ account.id }}/waarde/{{ valuation.id }}/verwijderen" class="inline-form"
+                onsubmit="return confirm('Deze waardering verwijderen?');">
+            <button type="submit" class="button-danger">Verwijderen</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Geld is het saldo uit je import op die datum. Wijkt het af van wat de export noemt, dan mist er
+    waarschijnlijk een stuk van het rekeningoverzicht.</p>
+  {% else %}
+  <p class="muted">Nog geen waarderingen.</p>
+  {% endif %}
+</section>
+{% endblock %}

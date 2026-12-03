@@ -69,11 +69,13 @@ def save_account(
     account_id: int,
     account_type: Annotated[str, Form()],
     name: Annotated[str, Form()] = "",
+    alias_number: Annotated[str, Form()] = "",
 ) -> Response:
-    """Change the name and type of an account."""
+    """Change the name, type and extra number of an account."""
     try:
-        update_account(session, account_id, name, account_type)
+        update_account(session, account_id, name, account_type, alias_number)
     except AccountError as error:
+        session.rollback()
         return render_page(request, session, error=str(error))
     return RedirectResponse("/rekeningen?melding=opgeslagen", status_code=HTTP_SEE_OTHER)
 

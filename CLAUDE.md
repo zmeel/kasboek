@@ -63,7 +63,8 @@ toe (één functie per filteronderdeel in `db/queries.py`), niet ad hoc in een r
 ## Nieuwe bank of financiële instelling toevoegen
 
 1. Nieuw bestand `app/importers/<instelling>_<rekeningtype>.py` dat het `Importer`-protocol
-   implementeert (`name`, `institution`, `account_type`, `matches(header)`, `parse_row(row)`).
+   implementeert (`name`, `institution`, `account_type`, `matches(header)`, `parse_row(row)`
+   (of `None` om een regel over te slaan), `finish(rows)` (meestal `unchanged`)).
 2. Registreer in `app/importers/registry.py`.
 3. Synthetische fixture in `tests/fixtures/` met de exacte header van de bank.
 4. Tests: detectie, veldmapping, teken van bedrag, datumformaat, randgevallen.
@@ -77,6 +78,8 @@ toe (één functie per filteronderdeel in `db/queries.py`), niet ad hoc in een r
 - Een transactie kan meerdere labels hebben → labeltotalen kunnen overlappen; toon dat in de UI.
 - Deduplicatie via `fingerprint` + `UNIQUE(account_id, fingerprint)`; zie SPEC §4.1.
 - ING-spaarrekeningnummers zijn geen IBAN's; behandel rekeningnummers als generieke tekst.
+- Kopen/verkopen van beleggingen (`TRADE_TYPES`) is intern; de waarde van beleggingen komt
+  uit waarderingen plus aankopen daarna (`services/positions.py`), zie SPEC §4.4.
 
 ## Conventies
 

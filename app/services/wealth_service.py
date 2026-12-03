@@ -4,18 +4,20 @@ A balance is known from the "balance after" of the last transaction up to that d
 An account only counts from its first transaction onwards. Accounts added by hand
 (without import) get their balance from mirrored transfers and bookings entered by hand
 (see mirror_service); without any booking their balance is unknown.
+Investment accounts also count the value of their positions (see positions).
 """
 
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import Subquery, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import Account, Transaction
 from app.services.account_service import last_in_chain
+from app.services.positions import InvestmentHistory, investment_histories, positions_on
 
 Movements = dict[tuple[int, date], list[tuple[int, int]]]
 
@@ -63,7 +65,15 @@ def wealth_on(session: Session, day: date) -> Wealth:
 
 
 def balances_on(session: Session, day: date) -> dict[int, int]:
-    """Balance per account at the end of the day, for accounts with a known balance."""
+    """Balance per account at the end of the day (cash plus positions), where known."""
+    balances = cash_balances_on(session, day)
+    for account_id, value in positions_on(session, day).items():
+        balances[account_id] = balances.get(account_id, 0) + value
+    return balances
+
+
+def cash_balances_on(session: Session, day: date) -> dict[int, int]:
+    """Balance after the last transaction up to the day, for accounts with a known balance."""
     last_days = (
         select(Transaction.account_id, func.max(Transaction.booking_date).label("day"))
         .where(Transaction.booking_date <= day, Transaction.balance_after_cents.is_not(None))
@@ -88,7 +98,39 @@ def month_end_balances(session: Session, months: list[date], end: date) -> Wealt
     by_account: dict[int, dict[date, int]] = defaultdict(dict)
     for (account_id, day), balance in closing_balances(session, last_days).items():
         by_account[account_id][day.replace(day=1)] = balance
-    return WealthSeries(months, account_lines(session, by_account, months))
+    lines = account_lines(session, by_account, months)
+    return WealthSeries(months, with_positions(session, lines, month_ends(months, end)))
+
+
+def month_ends(months: list[date], end: date) -> list[date]:
+    """Last day of every month, but not after `end`."""
+    next_months = [(month + timedelta(days=32)).replace(day=1) for month in months]
+    return [min(end, first - timedelta(days=1)) for first in next_months]
+
+
+def with_positions(
+    session: Session, lines: list[AccountLine], days: list[date]
+) -> list[AccountLine]:
+    """The lines with the value of the positions of investment accounts added."""
+    histories = investment_histories(session)
+    return [
+        AccountLine(
+            line.account, add_positions(line.balances, histories.get(line.account.id), days)
+        )
+        for line in lines
+    ]
+
+
+def add_positions(
+    balances: list[int | None], history: InvestmentHistory | None, days: list[date]
+) -> list[int | None]:
+    """Each balance plus the positions on its day."""
+    if history is None:
+        return balances
+    return [
+        sum_known((balance, history.positions_on(day)))
+        for balance, day in zip(balances, days, strict=True)
+    ]
 
 
 def account_lines(

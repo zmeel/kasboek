@@ -22,6 +22,7 @@ from app.web.routes import (
     rules,
     statistics,
     transactions,
+    valuations,
 )
 from app.web.upload_store import PendingUploadStore
 
@@ -36,6 +37,7 @@ ROUTE_MODULES = (
     statistics,
     accounts,
     manual_accounts,
+    valuations,
     rules,
     admin,
 )

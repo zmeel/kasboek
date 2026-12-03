@@ -3,7 +3,7 @@
 # Kasboek
 
 Een lokale webapp voor je eigen financiën. Kasboek leest bank-CSV's in (ING betaal- en
-spaarrekening), laat je transacties labelen en toont overzichten en statistieken. Alles
+spaarrekening, DEGIRO rekeningoverzicht), laat je transacties labelen en toont overzichten en statistieken. Alles
 draait op je eigen computer of NAS: geen account, geen cloud, geen externe verbindingen.
 
 ## Wat kan het?
@@ -17,6 +17,9 @@ draait op je eigen computer of NAS: geen account, geen cloud, geen externe verbi
   terugkerende betalingen en patronen. Vanuit elke grafiek klik je door naar de transacties.
 - **Rekeningen zonder import** (bijv. sparen bij een andere bank): overboekingen worden
   gespiegeld en je voegt zelf rente toe, zodat saldo en vermogen kloppen.
+- **Beleggen bij DEGIRO**: dividend telt als inkomsten, kosten en dividendbelasting als
+  uitgaven; stortingen en aankopen niet. Bedragen in dollars worden omgerekend naar euro.
+  De waarde van je beleggingen komt uit de portefeuille-export van DEGIRO of vul je zelf in.
 - **CSV-export** van iedere zoekopdracht en een **database-backup** via Beheer.
 
 Overboekingen tussen je eigen rekeningen tellen niet mee als inkomsten of uitgaven.

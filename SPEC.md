@@ -135,7 +135,11 @@ class NormalizedTransaction:
     balance_after_cents: int | None
     bank_tag: str | None           # tag die in de bank-app is gezet
     raw: dict[str, str]            # de originele CSV-regel, ongewijzigd
+    is_internal_transfer: bool     # het bestand zelf zegt: geen inkomsten/uitgaven (§3.8)
 ```
+
+`TRADE_TYPES` (`"Aankoop effecten"`, `"Verkoop effecten"`) in `base.py` zijn de
+transactiesoorten van kopen en verkopen van beleggingen; zie §4.4.
 
 ### 3.2 Importer-protocol en registry
 
@@ -147,8 +151,18 @@ class Importer(Protocol):
     account_type: str    # "checking" | "savings" | "credit_card" | "investment" | ...
 
     def matches(self, header: list[str]) -> bool: ...
-    def parse_row(self, row: dict[str, str]) -> NormalizedTransaction: ...
+    def parse_row(self, row: dict[str, str]) -> NormalizedTransaction | None: ...
+    def finish(self, rows: list[NumberedTransaction]
+               ) -> tuple[list[NumberedTransaction], list[RowError]]: ...
 ```
+
+- `parse_row` geeft `None` voor een regel zonder boeking; die telt als **overgeslagen** in
+  de preview (geen fout).
+- `finish` krijgt alle geparste regels (in bestandsvolgorde) voor werk dat het hele bestand
+  nodig heeft, zoals valuta-omrekening (§3.8). Importers die dat niet nodig hebben
+  gebruiken `unchanged`.
+- Kolommen zonder naam krijgen in `csv_reading.column_names` de naam van de vorige kolom
+  plus `" (vervolg)"`.
 
 - `registry.py` bevat een lijst van importers. `detect_importer(header)` geeft de enige
   importer terug waarvan `matches` waar is; bij nul of meerdere treffers volgt een duidelijke
@@ -258,6 +272,45 @@ Voorbeeld (echte export, geanonimiseerd):
   spaties samenvoegen tot één spatie; leeg → `None`. Het origineel blijft in `raw_data`.
 - **Datums**: iedere importer kent zijn eigen formaat; de gedeelde parser accepteert
   `YYYYMMDD`, `YYYY-MM-DD` en `DD-MM-YYYY`.
+
+### 3.8 DEGIRO rekeningoverzicht
+
+```
+Datum,Tijd,Valutadatum,Product,ISIN,Omschrijving,FX,Mutatie,,Saldo,,Order Id
+```
+
+`Mutatie` en `Saldo` bevatten de valuta; het bedrag staat in de naamloze kolom erna.
+Herkenning op de eerste elf kolommen (`Order Id` mag variëren). Eén rekening per bestand:
+`account_number = "DEGIRO"`, instelling DEGIRO, soort `investment`.
+
+| Omschrijving bevat                    | `transaction_type`     | Intern |
+|---------------------------------------|------------------------|--------|
+| begint met `Koop ` / `Verkoop `       | `Aankoop effecten` / `Verkoop effecten` | ja |
+| `Valuta Creditering/Debitering`       | `Valutawissel`         | ja     |
+| `Terugstorting` / `storting`          | `Opname` / `Storting`  | ja     |
+| `Dividendbelasting` / `Dividend`      | idem                   | nee    |
+| `Interest` / `rente`                  | `Rente`                | nee    |
+| `kosten`                              | `Kosten`               | nee    |
+| overig                                | `Overig`               | nee    |
+
+- **Overgeslagen**: regels zonder bedrag (zoals "Overboeking naar uw geldrekening bij
+  flatexDEGIRO Bank"), bedragen van 0,00 en "Cash Sweep Transfer".
+- Tegenpartij is het product (anders "DEGIRO"); de ISIN staat in `notes`, nooit in
+  `counterparty_account`.
+- `balance_after_cents` alleen bij euroregels (het euro-saldo is het geld op de rekening).
+- **Valuta** (`degiro_currency.py`): DEGIRO wisselt vreemde valuta later om met een paar
+  regels op hetzelfde moment (vreemde valuta met de koers in `FX`, plus euro). Alle regels in
+  die valuta sinds de vorige wissel worden omgerekend met euro / vreemd bedrag van de wissel;
+  komen ze precies uit op het gewisselde bedrag, dan gaat het afrondingsverschil naar het
+  grootste bedrag. De vreemde wisselregel wordt het tegengestelde van de euroregel.
+  `notes` bewaart het oorspronkelijke bedrag en de koers. Regels zonder latere wissel worden
+  een regelfout ("nog niet omgerekend"); ze komen mee met een latere export.
+
+### 3.9 DEGIRO portefeuille
+
+`Product,Symbool/ISIN,Aantal,Slotkoers,Lokale waarde,,Waarde in EUR`. Alleen de som van
+`Waarde in EUR` wordt gebruikt: regels met symbool/ISIN zijn posities, zonder is geld.
+Wordt een waardering (§4.4) op een datum die de gebruiker kiest.
 
 ---
 
@@ -410,6 +463,26 @@ Een handmatige rekening (§4.2) krijgt zijn boekingen en saldo uit twee bronnen:
   boekingen.
 - Geld dat al op de rekening stond vóór de oudste import ontbreekt in het berekende saldo.
 
+### 4.4 Beleggingsrekeningen: waarderingen
+
+- `accounts.alias_number`: een ander nummer van een geïmporteerde rekening (bijv. het
+  flatex-IBAN waarnaar de gebruiker stort). Overboekingen daarheen zijn intern (§4.2);
+  suggesties slaan het over.
+- `transactions.is_internal_by_import`: de importer zei "intern" (§3.8). De detectie is
+  `tegenrekening ∈ eigen nummers OF is_internal_by_import`.
+- `account_valuations` (`account_id`, `valuation_date` uniek per rekening,
+  `positions_value_cents` = waarde van de posities **zonder** geld, `reported_cash_cents`,
+  `source` `portfolio`|`manual`). Alleen voor geïmporteerde beleggingsrekeningen, op
+  `/rekeningen/{id}/waarde`: uit een portefeuille-export (§3.9) of als totale waarde met de
+  hand (posities = totaal − geldsaldo op die datum).
+- Waarde van de posities op dag D (`services/positions.py`): laatste waardering ≤ D plus
+  netto aankopen (`TRADE_TYPES`, −bedrag) daarna t/m D. Zonder eerdere waardering: netto
+  aankopen tot en met D (aankoopprijs, minimaal 0). Geen waarderingen en geen aankopen:
+  onbekend.
+- Saldo van een beleggingsrekening = geldsaldo + posities, op de rekeningenpagina, het
+  dashboard en in vermogen en vermogensverloop.
+- Een rekening met waarderingen blijft bestaan als zijn import wordt teruggedraaid.
+
 ---
 
 ## 5. Zoeken en labelen
@@ -500,7 +573,7 @@ Tenzij anders vermeld: **interne overboekingen tellen niet mee.**
 | Uitgaven       | som van negatieve bedragen (weergegeven als positief getal)       |
 | Netto resultaat| inkomsten − uitgaven                                              |
 | Spaarquote     | netto resultaat / inkomsten (alleen als inkomsten > 0)            |
-| Saldo rekening | `balance_after_cents` van de laatste transactie per rekening (bij handmatige rekeningen de lopende som, §4.3) |
+| Saldo rekening | `balance_after_cents` van de laatste transactie per rekening (bij handmatige rekeningen de lopende som, §4.3); bij beleggingsrekeningen plus de waarde van de posities (§4.4) |
 | Vermogen       | som van de saldi van alle eigen rekeningen                        |
 | Labeltotaal    | **netto** som per label (een terugbetaling verlaagt de uitgaven van dat label) |
 
@@ -605,10 +678,10 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 | Dashboard     | §6.2                                                                   |
 | Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export van alle resultaten (`;`, `DD-MM-YYYY`, bedrag `-1234,56`, UTF-8 met BOM; kolommen o.a. labels, interne overboeking, herkomst) |
 | Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar |
-| Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
+| Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #overgeslagen, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
 | Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen; link naar Labelregels (§5.4) |
 | Statistieken  | §6.3                                                                   |
-| Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2); per handmatige rekening een pagina met boekingen en rente (§4.3) |
+| Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2), ander nummer bij geïmporteerde rekeningen (§4.4); per handmatige rekening een pagina met boekingen en rente (§4.3); per geïmporteerde beleggingsrekening een waardepagina (§4.4) |
 | Beheer        | database-backup downloaden (consistente kopie via SQLite online backup, `kasboek-backup-YYYY-MM-DD-HHMM.db`), uitleg terugzetten, inhoud en grootte van de database |
 
 Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.
@@ -716,6 +789,12 @@ Werk de fases in volgorde af. Een fase is klaar als alle tests, ruff en mypy gro
 - Label-regels (§5.4), CSV-export, database-backup.
 - ✅ Een nieuwe import krijgt automatisch labels volgens actieve regels.
 
+**Beleggingsrekening (DEGIRO)**
+- Rekeningoverzicht-importer met valuta-omrekening (§3.8), waarderingen (§3.9, §4.4).
+- ✅ Dividend telt als inkomsten, kosten en dividendbelasting als uitgaven; stortingen,
+  aankopen en verkopen niet.
+- ✅ Vermogen bevat geld plus de waarde van de beleggingen.
+
 ---
 
 ## 11. Buiten scope (voor nu)
@@ -723,4 +802,5 @@ Werk de fases in volgorde af. Een fase is klaar als alle tests, ruff en mypy gro
 - Meerdere gebruikers / authenticatie.
 - Koppeling met bank-API's (PSD2).
 - Budgetten en voorspellingen.
-- Andere valuta dan EUR in berekeningen (wel opslaan, niet omrekenen).
+- Andere valuta dan EUR in berekeningen, behalve de omrekening van DEGIRO (§3.8).
+- Rendement en koersverloop per belegging (Kasboek kent alleen de totale waarde).

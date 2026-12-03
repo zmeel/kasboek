@@ -198,6 +198,7 @@ tr.transfer td { color: var(--muted); }
 code { font-size: 0.8125rem; word-break: break-word; }
 
 .inline-form { display: inline-flex; gap: 0.5rem; align-items: center; }
+.input-small { margin-top: 0.25rem; font-size: 0.8125rem; width: 10rem; min-width: 0; padding: 0.25rem 0.5rem; }
 .row-actions { display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch; }
 .row-actions button { width: 100%; }
 td input[type="text"] { min-width: 10rem; }

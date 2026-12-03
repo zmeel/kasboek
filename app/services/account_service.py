@@ -3,12 +3,13 @@
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, CompoundSelect, delete, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import ORIGIN_MIRROR, Account, Transaction
 from app.iban import bank_name, has_valid_checksum, looks_like_iban
 from app.importers.fields import normalize_account_number
+from app.services.positions import positions_on
 from app.services.transfer_service import mark_internal_transfers
 
 ACCOUNT_TYPES = {
@@ -43,7 +44,9 @@ class AccountOverview:
     account: Account
     transaction_count: int
     last_date: date | None
+    # Cash plus positions for investment accounts (see positions).
     balance_cents: int | None
+    positions_cents: int | None = None
 
 
 @dataclass(frozen=True)
@@ -66,10 +69,21 @@ def account_overviews(session: Session) -> list[AccountOverview]:
         .group_by(Account.id)
         .order_by(Account.is_manual, Account.account_type, Account.id)
     )
+    positions = positions_on(session, date.today())
     return [
-        AccountOverview(account, count, last, closing_balance(session, account.id, last))
+        overview(account, count, last, closing_balance(session, account.id, last), positions)
         for account, count, last in session.execute(query)
     ]
+
+
+def overview(
+    account: Account, count: int, last: date | None, cash: int | None, positions: dict[int, int]
+) -> AccountOverview:
+    """The overview of one account; the balance includes the value of its positions."""
+    value = positions.get(account.id)
+    if value is None:
+        return AccountOverview(account, count, last, cash)
+    return AccountOverview(account, count, last, (cash or 0) + value, value)
 
 
 def closing_balance(session: Session, account_id: int, last_date: date | None) -> int | None:
@@ -116,12 +130,35 @@ def add_own_account(session: Session, data: AccountInput) -> tuple[Account, int]
     return account, newly_internal
 
 
-def update_account(session: Session, account_id: int, name: str | None, account_type: str) -> None:
-    """Change the name and type of an account."""
+def update_account(
+    session: Session,
+    account_id: int,
+    name: str | None,
+    account_type: str,
+    alias_number: str | None = None,
+) -> None:
+    """Change the name, type and (for imported accounts) the extra number of an account."""
     account = require_account(session, account_id)
     account.name = clean_optional(name)
     account.account_type = validated_type(account_type)
+    if not account.is_manual:
+        account.alias_number = validated_alias(session, account, alias_number)
+        mark_internal_transfers(session)
     session.commit()
+
+
+def validated_alias(session: Session, account: Account, raw: str | None) -> str | None:
+    """Normalised extra number, or None; it must not belong to another account."""
+    number = normalize_account_number(raw or "")
+    if number is None or number == account.account_number:
+        return None
+    others = select(Account.id).where(
+        Account.id != account.id,
+        (Account.account_number == number) | (Account.alias_number == number),
+    )
+    if session.scalar(others):
+        raise AccountError(f"Rekening {number} hoort al bij een andere rekening.")
+    return number
 
 
 def delete_manual_account(session: Session, account_id: int) -> None:
@@ -147,7 +184,7 @@ def suggest_own_accounts(session: Session, search: str | None = None) -> list[Su
             func.max(Transaction.booking_date),
         )
         .where(Transaction.counterparty_account.is_not(None))
-        .where(Transaction.counterparty_account.not_in(select(Account.account_number)))
+        .where(Transaction.counterparty_account.not_in(known_numbers()))
         .group_by(Transaction.counterparty_account)
         .order_by(func.count(Transaction.id).desc())
     )
@@ -155,6 +192,13 @@ def suggest_own_accounts(session: Session, search: str | None = None) -> list[Su
         query = query.having(suggestion_matches(search))
     rows = session.execute(query.limit(MAX_SUGGESTIONS))
     return [to_suggestion(*row) for row in rows]
+
+
+def known_numbers() -> CompoundSelect[str]:
+    """Account numbers and extra numbers of all known accounts."""
+    return select(Account.account_number).union(
+        select(Account.alias_number).where(Account.alias_number.is_not(None))
+    )
 
 
 def to_suggestion(

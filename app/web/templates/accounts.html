@@ -29,10 +29,21 @@
       <tr>
         <td><input type="text" name="name" form="{{ form_id }}" value="{{ account.name or '' }}" placeholder="naam" aria-label="Naam"></td>
         <td>{{ type_select(account.account_type, form_id) }}</td>
-        <td class="small">{{ account.account_number }}<div class="muted">{{ account.institution }}{% if account.is_manual %} · zonder import{% endif %}</div></td>
+        <td class="small">{{ account.account_number }}<div class="muted">{{ account.institution }}{% if account.is_manual %} · zonder import{% endif %}</div>
+          {% if not account.is_manual %}
+          <input type="text" name="alias_number" form="{{ form_id }}" value="{{ account.alias_number or '' }}" placeholder="ander nummer"
+                 aria-label="Ander rekeningnummer" title="Ander nummer van deze rekening, bijv. het IBAN waarnaar je stort. Overboekingen ernaartoe tellen dan als interne overboeking." class="input-small">
+          {% endif %}
+        </td>
         <td class="num">{% if item.transaction_count %}<a href="/transacties?rekening={{ account.id }}">{{ item.transaction_count }}</a>{% else %}–{% endif %}</td>
         <td class="nowrap">{{ item.last_date | dutch_date if item.last_date else "–" }}</td>
-        <td class="num nowrap">{{ amount(item.balance_cents) if item.balance_cents is not none else "–" }}</td>
+        <td class="num nowrap">{{ amount(item.balance_cents) if item.balance_cents is not none else "–" }}
+          {% if not account.is_manual and account.account_type == "investment" %}
+          <div class="small"><a href="/rekeningen/{{ account.id }}/waarde">
+            {%- if item.positions_cents is not none %}incl. {{ item.positions_cents | euro }}<br>beleggingen{% else %}Waarde invullen{% endif -%}
+          </a></div>
+          {% endif %}
+        </td>
         <td><div class="row-actions">
           <form id="{{ form_id }}" method="post" action="/rekeningen/{{ account.id }}" class="inline-form">
             <button type="submit" class="button-secondary">Opslaan</button>
@@ -51,7 +62,10 @@
   </table>
   </div>
   <p class="muted small">Saldo is het saldo na de laatste geïmporteerde transactie. Bij rekeningen zonder import is het de som van
-    de gespiegelde overboekingen en de boekingen die je zelf toevoegt (zoals rente); kies daarvoor "Boekingen en rente".</p>
+    de gespiegelde overboekingen en de boekingen die je zelf toevoegt (zoals rente); kies daarvoor "Boekingen en rente".
+    Bij een beleggingsrekening telt ook de waarde van je beleggingen mee; kies daarvoor de link onder het saldo.
+    Heeft een geïmporteerde rekening nog een ander nummer (zoals het IBAN waarnaar je bij DEGIRO stort), vul het dan in:
+    overboekingen naar dat nummer tellen dan als interne overboeking.</p>
   {% else %}
   <p class="muted">Nog geen rekeningen. Importeer een bankbestand of voeg hieronder een eigen rekening toe.</p>
   {% endif %}
