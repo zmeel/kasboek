@@ -4,8 +4,9 @@ services:
     image: kasboek:latest
     container_name: kasboek
     ports:
-      # Only reachable from this computer.
-      - "127.0.0.1:8000:8000"
+      # Host address and port come from .env (see .env.example).
+      # Default: only reachable from this machine, on port 8765.
+      - "${KASBOEK_BIND_ADDRESS:-127.0.0.1}:${KASBOEK_PORT:-8765}:8000"
     volumes:
       - ./data:/data
     environment:

@@ -15,7 +15,7 @@ uit §10.**
 ## Commando's
 
 ```bash
-docker compose up --build            # app op http://127.0.0.1:8000
+docker compose up --build            # app op http://127.0.0.1:8765 (poort via .env, zie .env.example)
 pytest                               # alle tests
 pytest tests/test_function_length.py # alleen de 20-regelcheck
 ruff check . && ruff format --check . # lint + format

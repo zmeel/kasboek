@@ -510,7 +510,9 @@ Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke up
   kopiëren (layer-caching), `HEALTHCHECK` op `/health`.
 - Bij het starten: `alembic upgrade head`, daarna `uvicorn`.
 - `docker-compose.yml`:
-  - poort `127.0.0.1:8000:8000` (alleen lokaal bereikbaar);
+  - poort instelbaar via `.env` (voorbeeld in `.env.example`): `KASBOEK_PORT` (standaard
+    `8765`) en `KASBOEK_BIND_ADDRESS` (standaard `127.0.0.1`, alleen lokaal; `0.0.0.0` voor
+    het thuisnetwerk). In de container luistert de app altijd op poort 8000;
   - volume `./data:/data`;
   - `KASBOEK_DB_PATH=/data/kasboek.db`.
 - Configuratie via environment-variabelen (`app/config.py`): DB-pad, max. uploadgrootte
