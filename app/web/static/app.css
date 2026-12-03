@@ -168,3 +168,8 @@ tr.transfer td { color: var(--muted); }
 .pagination { display: flex; gap: 1rem; justify-content: center; align-items: center; margin: 1.5rem 0; }
 
 code { font-size: 0.8125rem; word-break: break-word; }
+
+.inline-form { display: inline-flex; gap: 0.5rem; align-items: center; }
+.row-actions { display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch; }
+.row-actions button { width: 100%; }
+td input[type="text"] { min-width: 10rem; }

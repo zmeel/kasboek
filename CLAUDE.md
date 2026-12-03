@@ -41,6 +41,8 @@ Draai vóór iedere commit: `ruff format . && ruff check . && mypy app && pytest
 5. **Geen externe netwerkverbindingen** in de app: geen CDN's (HTMX en Chart.js staan in
    `app/web/static/`), geen telemetrie.
 6. Schemawijzigingen **alleen via Alembic-migraties**, nooit `create_all()` in productiecode.
+   Migraties draaien met foreign keys uit (zie `migrations/env.py`); nieuwe kolom bij voorkeur
+   via `op.add_column` zonder batch. Test iedere migratie op een database mét data.
 
 ## Architectuur
 

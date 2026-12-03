@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount %}
+{% block title %}Rekeningen · Kasboek{% endblock %}
+{% macro type_select(selected, form_id=None) -%}
+<select name="account_type" {% if form_id %}form="{{ form_id }}"{% endif %} aria-label="Soort rekening">
+  {% for value, label in account_types.items() %}
+  <option value="{{ value }}" {% if value == selected %}selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
+{% block content %}
+<h1>Rekeningen</h1>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>Je rekeningen</h2>
+  {% if accounts %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Naam</th><th>Soort</th><th>Rekening</th><th class="num">Transacties</th><th>Laatste</th><th class="num">Saldo</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for item in accounts %}
+      {% set account = item.account %}
+      {% set form_id = "account-" ~ account.id %}
+      <tr>
+        <td><input type="text" name="name" form="{{ form_id }}" value="{{ account.name or '' }}" placeholder="naam" aria-label="Naam"></td>
+        <td>{{ type_select(account.account_type, form_id) }}</td>
+        <td class="small">{{ account.account_number }}<div class="muted">{{ account.institution }}{% if account.is_manual %} · zonder import{% endif %}</div></td>
+        <td class="num">{% if item.transaction_count %}<a href="/transacties?rekening={{ account.id }}">{{ item.transaction_count }}</a>{% else %}–{% endif %}</td>
+        <td class="nowrap">{{ item.last_date | dutch_date if item.last_date else "–" }}</td>
+        <td class="num nowrap">{{ amount(item.balance_cents) if item.balance_cents is not none else "–" }}</td>
+        <td><div class="row-actions">
+          <form id="{{ form_id }}" method="post" action="/rekeningen/{{ account.id }}" class="inline-form">
+            <button type="submit" class="button-secondary">Opslaan</button>
+          </form>
+          {% if account.is_manual %}
+          <form method="post" action="/rekeningen/{{ account.id }}/verwijderen" class="inline-form"
+                onsubmit="return confirm('Rekening {{ account.account_number }} verwijderen? Overboekingen ernaartoe tellen dan weer als inkomsten of uitgaven.');">
+            <button type="submit" class="button-danger">Verwijderen</button>
+          </form>
+          {% endif %}
+        </div></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Saldo is het saldo na de laatste geïmporteerde transactie. Bij rekeningen zonder import is het saldo onbekend.</p>
+  {% else %}
+  <p class="muted">Nog geen rekeningen. Importeer een bankbestand of voeg hieronder een eigen rekening toe.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Eigen rekening toevoegen (zonder import)</h2>
+  <p class="muted">Voor rekeningen waarvan je geen bestand kunt importeren, zoals sparen of een deposito bij een andere bank.
+    Overboekingen van en naar deze rekening tellen daarna als interne overboeking, ook in het verleden.</p>
+  <form method="post" action="/rekeningen" class="filter-row">
+    <label class="grow">Rekeningnummer (IBAN) <input type="text" name="account_number" required autocomplete="off"></label>
+    <label>Soort {{ type_select("savings") }}</label>
+    <label class="grow">Naam <input type="text" name="name" placeholder="bijv. NN Deposito 2027"></label>
+    <div class="actions"><button type="submit">Toevoegen</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Mogelijke eigen rekeningen</h2>
+  <p class="muted">Tegenrekeningen uit je transacties die nog niet als eigen rekening bekend zijn, meest gebruikt eerst.
+    Overboekingen naar deze rekeningen tellen nu als inkomsten of uitgaven. Is een rekening van jou, markeer hem dan als eigen rekening.</p>
+  <form method="get" action="/rekeningen" class="upload-form">
+    <input type="search" name="zoek" value="{{ search }}" placeholder="zoek op nummer of naam, bijv. NNBA" aria-label="Zoeken">
+    <button type="submit" class="button-secondary">Zoeken</button>
+    {% if search %}<a href="/rekeningen">Alles tonen</a>{% endif %}
+  </form>
+  {% if suggestions %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Rekening</th><th>Naam bij transacties</th><th class="num">Transacties</th><th class="num">Totaal</th><th>Laatste</th><th>Markeren als eigen rekening</th></tr>
+    </thead>
+    <tbody>
+      {% for item in suggestions %}
+      {% set form_id = "suggestion-" ~ loop.index %}
+      <tr>
+        <td class="small">{{ item.account_number }}{% if item.institution %}<div class="muted">{{ item.institution }}</div>{% endif %}</td>
+        <td class="small">{{ item.counterparty_name or "–" }}</td>
+        <td class="num"><a href="/transacties?q={{ item.account_number }}">{{ item.transaction_count }}</a></td>
+        <td class="num nowrap">{{ amount(item.total_cents) }}</td>
+        <td class="nowrap">{{ item.last_date | dutch_date }}</td>
+        <td>
+          <form id="{{ form_id }}" method="post" action="/rekeningen" class="inline-form">
+            <input type="hidden" name="account_number" value="{{ item.account_number }}">
+            <input type="hidden" name="name" value="{{ item.institution or '' }}">
+            {{ type_select("savings") }}
+            <button type="submit">Eigen rekening</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Geen {{ "rekeningen gevonden voor '" ~ search ~ "'" if search else "onbekende tegenrekeningen" }}.</p>
+  {% endif %}
+</section>
+{% endblock %}

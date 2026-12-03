@@ -274,6 +274,7 @@ accounts (
   account_type     TEXT NOT NULL,              -- checking | savings | ...
   currency         TEXT NOT NULL DEFAULT 'EUR',
   is_own           INTEGER NOT NULL DEFAULT 1,
+  is_manual        INTEGER NOT NULL DEFAULT 0, -- door gebruiker toegevoegd, zonder import
   UNIQUE (institution, account_number)
 )
 
@@ -365,6 +366,16 @@ Geld van betaalrekening naar eigen spaarrekening is **geen** uitgave of inkomen.
 - Draai de detectie opnieuw na elke import en na het verwijderen van een import. Volgorde
   maakt niet uit: wordt de spaarrekening pas later geïmporteerd, dan worden oudere
   overboekingen op de betaalrekening alsnog gemarkeerd.
+- Eigen rekeningen waarvan geen bestand te importeren is (bijv. sparen/deposito bij
+  Nationale-Nederlanden, alleen PDF) voegt de gebruiker handmatig toe op de
+  rekeningenpagina (`is_manual = 1`). Instelling volgt uit de bankcode van de IBAN
+  (`app/iban.py`), anders "Onbekend". Na toevoegen of verwijderen draait de detectie
+  opnieuw, dus ook historische overboekingen worden (weer) intern.
+- Handmatige rekeningen blijven bestaan als een import wordt teruggedraaid; alleen
+  **geïmporteerde** rekeningen zonder transacties worden dan opgeruimd.
+- De rekeningenpagina toont **mogelijke eigen rekeningen**: tegenrekeningen die nog geen
+  eigen rekening zijn, gesorteerd op aantal transacties, doorzoekbaar, met één klik als
+  eigen rekening te markeren.
 - De gebruiker kan de markering handmatig aan- en uitzetten; dan wordt
   `is_internal_transfer_manual` gezet en slaat de automatische detectie die transactie over.
 - Later, voor banken die het eigen rekeningnummer nergens vermelden: koppelen aan de
@@ -502,7 +513,7 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 | Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
 | Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen, regels   |
 | Statistieken  | §6.3                                                                   |
-| Rekeningen    | lijst, naam aanpassen, eigen/niet-eigen, saldo                         |
+| Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2) |
 | Beheer        | database-backup downloaden                                             |
 
 Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.
@@ -554,6 +565,11 @@ Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke up
 - Docstring bij iedere publieke functie: wat, niet hoe.
 - Geen magic numbers of -strings: constanten met namen.
 - Geen `float` voor geld, nergens.
+- Migraties draaien **zonder** foreign-key-handhaving (SQLite batch-modus bouwt tabellen
+  opnieuw op; met FK's aan faalt dat of worden gekoppelde rijen gecascadeerd verwijderd).
+  Na het migreren controleert `PRAGMA foreign_key_check` de integriteit. Gebruik bij een
+  nieuwe kolom bij voorkeur een gewone `op.add_column` (geen batch). Iedere migratie wordt
+  getest op een database **met** gegevens (`tests/test_migrations_with_data.py`).
 
 ### 9.3 Tests
 

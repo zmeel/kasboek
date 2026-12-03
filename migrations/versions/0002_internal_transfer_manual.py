@@ -17,16 +17,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Add transactions.is_internal_transfer_manual."""
-    with op.batch_alter_table("transactions") as batch:
-        batch.add_column(
-            sa.Column(
-                "is_internal_transfer_manual",
-                sa.Boolean(),
-                server_default=sa.false(),
-                nullable=False,
-            )
-        )
+    """Add transactions.is_internal_transfer_manual (native ADD COLUMN, no rebuild)."""
+    op.add_column(
+        "transactions",
+        sa.Column(
+            "is_internal_transfer_manual", sa.Boolean(), server_default=sa.false(), nullable=False
+        ),
+    )
 
 
 def downgrade() -> None:

@@ -58,6 +58,7 @@ class Account(Base):
     account_type: Mapped[str] = mapped_column(Text)
     currency: Mapped[str] = mapped_column(String(3), server_default=DEFAULT_CURRENCY)
     is_own: Mapped[bool] = mapped_column(server_default=true())
+    is_manual: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")

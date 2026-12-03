@@ -72,3 +72,11 @@ def attach(session: Session, transaction: Transaction, label: Label) -> None:
     """Give the transaction the label."""
     session.add(TransactionLabel(transaction_id=transaction.id, label_id=label.id, source="manual"))
     session.flush()
+
+
+def dutch_iban(bank_code: str, account: str) -> str:
+    """A Dutch IBAN with correct check digits, e.g. dutch_iban("NNBA", "0123456789")."""
+    rearranged = f"{bank_code}{account}NL00"
+    digits = "".join(str(int(character, 36)) for character in rearranged)
+    check = 98 - int(digits) % 97
+    return f"NL{check:02d}{bank_code}{account}"

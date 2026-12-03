@@ -142,10 +142,13 @@ def run_import(session: Session, filename: str, content: bytes) -> ImportBatch:
 
 
 def delete_import_batch(session: Session, batch_id: int) -> bool:
-    """Undo an import: remove the batch, its transactions and accounts left empty."""
+    """Undo an import: remove the batch, its transactions and imported accounts left empty.
+
+    Accounts the user added by hand stay, even without transactions.
+    """
     result = session.execute(delete(ImportBatch).where(ImportBatch.id == batch_id))
     has_transactions = exists().where(Transaction.account_id == Account.id)
-    session.execute(delete(Account).where(~has_transactions))
+    session.execute(delete(Account).where(~has_transactions, Account.is_manual.is_(False)))
     mark_internal_transfers(session)
     session.commit()
     return cast(CursorResult[Any], result).rowcount > 0
