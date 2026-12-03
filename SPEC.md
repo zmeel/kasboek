@@ -46,7 +46,7 @@ Bouw een webapplicatie, **Kasboek**, die in Docker draait en:
 | Database         | SQLite (WAL-modus, `foreign_keys=ON`)                         |
 | Data-toegang     | SQLAlchemy 2.0 (getypeerde `Mapped[...]` modellen)            |
 | Migraties        | Alembic                                                       |
-| Tests            | pytest (+ `httpx` voor de web-laag)                           |
+| Tests            | pytest (+ `httpx2` voor de web-laag)                          |
 | Lint/format      | ruff (lint + format), mypy (strict op `app/`)                 |
 | Container        | Docker + docker-compose                                       |
 
@@ -142,6 +142,7 @@ class NormalizedTransaction:
 ```python
 class Importer(Protocol):
     name: str            # uniek, bv. "ing_checking"
+    display_name: str    # voor de UI, bv. "ING betaalrekening"
     institution: str     # bv. "ING"
     account_type: str    # "checking" | "savings" | "credit_card" | "investment" | ...
 
@@ -169,10 +170,10 @@ Header (exact, puntkomma-gescheiden, alle velden tussen dubbele quotes):
 
 | CSV-kolom            | Veld                   | Opmerking                                           |
 |----------------------|------------------------|-----------------------------------------------------|
-| Datum                | `booking_date`         | meestal `YYYYMMDD`; accepteer ook `YYYY-MM-DD` en `DD-MM-YYYY` |
-| Naam / Omschrijving  | `counterparty_name`    | ook naar `description`                              |
-| Rekening             | `account_number`       | eigen IBAN, normaliseren (spaties weg, hoofdletters) |
-| Tegenrekening        | `counterparty_account` | kan leeg zijn (bv. pinbetaling)                     |
+| Datum                | `booking_date`         | `YYYYMMDD` (bevestigd met echte export)             |
+| Naam / Omschrijving  | `counterparty_name`    | ook naar `description`; dubbele spaties samenvoegen |
+| Rekening             | `account_number`       | eigen IBAN, normaliseren volgens §3.7               |
+| Tegenrekening        | `counterparty_account` | leeg bij pinbetalingen **en** bij overboekingen van/naar de eigen ING-spaarrekening (zie hieronder) |
 | Code                 | `transaction_code`     | GT, BA, IC, OV, DV, GM, ...                         |
 | Af Bij               | teken van bedrag       | `Af` → negatief, `Bij` → positief; anders: fout     |
 | Bedrag (EUR)         | `amount_cents`         | decimale komma, altijd positief in de CSV           |
@@ -183,6 +184,27 @@ Header (exact, puntkomma-gescheiden, alle velden tussen dubbele quotes):
 
 Valuta is impliciet `EUR`.
 
+**Overboekingen van/naar de eigen ING-spaarrekening.** Bij deze regels is Tegenrekening leeg
+en staat het spaarnummer alleen in Mededelingen. De importer haalt het daaruit en vult het in
+als `counterparty_account`:
+
+```
+"20251230";"Oranje Spaarrekening";"NL08INGB000XXXXXXX";"";"GT";"Af";"1000,00";"Online bankieren";"Naar Oranje spaarrekening DXXXXXXXX Valutadatum: 30-12-2025";"6059,42";""
+```
+
+Patroon (hoofdletterongevoelig): `(Naar|Van) <naam> spaarrekening <nummer>`, waarbij
+`<nummer>` een letter is gevolgd door cijfers (eventueel met spatie of streepje). De variant
+`Van ...` voor opnames is nog niet met een echte export bevestigd.
+
+Voorbeeld van een pinbetaling (echte export, geanonimiseerd):
+
+```
+"20251231";"Pin  Utrecht Twijn UTRECHT NLD";"NL08INGB000XXXXXXX";"";"BA";"Af";"51,48";"Betaalautomaat";"Pasvolgnr: 901 31-12-2025 11:35 Transactie: P00886 Term: VY6LR9 Apple Pay Valutadatum: 31-12-2025";"6039,37";""
+```
+
+Mededelingen bevat hier gestructureerde gegevens (transactietijd, valutadatum, betaalwijze).
+Die blijven voorlopig volledig in `notes` staan; ze uitsplitsen kan later.
+
 ### 3.4 ING spaarrekening
 
 ```
@@ -191,17 +213,25 @@ Valuta is impliciet `EUR`.
 
 | CSV-kolom        | Veld                   | Opmerking                                         |
 |------------------|------------------------|---------------------------------------------------|
-| Datum            | `booking_date`         | zelfde tolerante datumparser                      |
-| Omschrijving     | `description`          |                                                   |
-| Rekening         | `account_number`       | **géén IBAN** (ING-spaarnummer, bv. `A123-45678`) |
-| Rekening naam    | `account_name`         |                                                   |
-| Tegenrekening    | `counterparty_account` | vaak de eigen betaalrekening                      |
+| Datum            | `booking_date`         | `YYYY-MM-DD` (bevestigd; anders dan de betaalrekening!) |
+| Omschrijving     | `description`          | dubbele spaties samenvoegen                       |
+| Rekening         | `account_number`       | **géén IBAN**: ING-spaarnummer zoals `D 123-4567`; normaliseren volgens §3.7 |
+| Rekening naam    | `account_name`         | bv. "Oranje Spaarrekening"                        |
+| Tegenrekening    | `counterparty_account` | bij inleg/opname de eigen betaalrekening (IBAN)   |
 | Af Bij           | teken van bedrag       |                                                   |
 | Bedrag           | `amount_cents`         |                                                   |
 | Valuta           | `currency`             |                                                   |
-| Mutatiesoort     | `transaction_type`     |                                                   |
-| Mededelingen     | `notes`                |                                                   |
+| Mutatiesoort     | `transaction_type`     | o.a. `Inleg`, `Opname`, `Rente`                   |
+| Mededelingen     | `notes`                | vaak leeg → `None`                                |
 | Saldo na mutatie | `balance_after_cents`  |                                                   |
+
+Voorbeeld (echte export, geanonimiseerd):
+
+```
+"2025-12-30";"Overboeking van betaalrekening NL08INGB000XXXXXXX";"D XXX-XXXX";"Oranje Spaarrekening";"NL08INGB000XXXXXXX";"Bij";"1000,00";"EUR";"Inleg";"";"74000,00"
+```
+
+`Rente` heeft geen eigen tegenrekening en is echte inkomsten, geen interne overboeking.
 
 ### 3.5 Bedragen parsen (`app/money.py`)
 
@@ -215,6 +245,19 @@ Valuta is impliciet `EUR`.
 - Een regel die niet geparset kan worden breekt de import niet af: hij wordt gerapporteerd
   met regelnummer en reden.
 - De import is **atomair**: alles wat de gebruiker bevestigt komt in één databasetransactie.
+- Foutmeldingen die de gebruiker ziet zijn in het Nederlands.
+- Tussen preview en bevestigen wordt het geüploade bestand alleen in het geheugen bewaard
+  (maximaal 30 minuten), nooit op schijf.
+
+### 3.7 Normalisatie
+
+- **Rekeningnummers** (eigen rekening én tegenrekening): alleen letters en cijfers bewaren,
+  in hoofdletters. `NL08 INGB 0001 2345 67` → `NL08INGB0001234567`, `D 123-4567` → `D1234567`.
+  Zo zijn het spaarnummer uit de spaar-export en het nummer uit Mededelingen gelijk.
+- **Tekstvelden** (naam, omschrijving, mededelingen): witruimte aan begin/eind weg, reeksen
+  spaties samenvoegen tot één spatie; leeg → `None`. Het origineel blijft in `raw_data`.
+- **Datums**: iedere importer kent zijn eigen formaat; de gedeelde parser accepteert
+  `YYYYMMDD`, `YYYY-MM-DD` en `DD-MM-YYYY`.
 
 ---
 
@@ -262,6 +305,7 @@ transactions (
   balance_after_cents   INTEGER,
   bank_tag              TEXT,
   is_internal_transfer  INTEGER NOT NULL DEFAULT 0,
+  is_internal_transfer_manual INTEGER NOT NULL DEFAULT 0,  -- door gebruiker gezet: detectie blijft eraf
   fingerprint           TEXT NOT NULL,
   raw_data              TEXT NOT NULL,          -- JSON van de originele CSV-regel
   UNIQUE (account_id, fingerprint)
@@ -299,9 +343,12 @@ Overlappende exports (bv. januari–maart en februari–april) mogen geen dubbel
 opleveren.
 
 - `fingerprint` = SHA-256 over de genormaliseerde velden: `account_number`, `booking_date`,
-  `amount_cents`, `counterparty_account`, `counterparty_name`, `description`, `notes`,
+  `amount_cents`, `currency`, `counterparty_name`, `description`, `notes`,
   `balance_after_cents`, plus een **volgnummer** voor exact identieke regels binnen één
   bestand (twee keer € 2,50 koffie op dezelfde dag zijn twee echte transacties).
+- **Niet** in de fingerprint: `bank_tag` (kan in de bank-app later veranderen) en
+  `counterparty_account` (wordt bij ING soms afgeleid uit Mededelingen; als die afleiding
+  verbetert, mogen bestaande transacties niet opnieuw als "nieuw" binnenkomen).
 - `balance_after_cents` maakt identieke regels bij ING al uniek; het volgnummer is de
   vangrail voor banken zonder saldo-kolom.
 - Invoegen met `INSERT ... ON CONFLICT DO NOTHING`; tel nieuw vs. duplicaat.
@@ -311,10 +358,18 @@ opleveren.
 Geld van betaalrekening naar eigen spaarrekening is **geen** uitgave of inkomen.
 
 - `transfer_service` markeert transacties als `is_internal_transfer` wanneer de
-  tegenrekening een eigen rekening (`accounts.is_own = 1`) is.
-- Draai de detectie opnieuw na elke import (een nieuwe eigen rekening kan oude transacties
-  alsnog tot interne overboeking maken).
-- De gebruiker kan de markering handmatig aan- en uitzetten.
+  (genormaliseerde) tegenrekening een eigen rekening (`accounts.is_own = 1`) is.
+  - Spaarkant ING: Tegenrekening is de eigen betaalrekening → direct herkend.
+  - Betaalkant ING: Tegenrekening is leeg; de importer haalt het spaarnummer uit
+    Mededelingen (§3.3), daarna geldt dezelfde regel.
+- Draai de detectie opnieuw na elke import en na het verwijderen van een import. Volgorde
+  maakt niet uit: wordt de spaarrekening pas later geïmporteerd, dan worden oudere
+  overboekingen op de betaalrekening alsnog gemarkeerd.
+- De gebruiker kan de markering handmatig aan- en uitzetten; dan wordt
+  `is_internal_transfer_manual` gezet en slaat de automatische detectie die transactie over.
+- Later, voor banken die het eigen rekeningnummer nergens vermelden: koppelen aan de
+  **spiegelboeking** (zelfde bedrag met tegengesteld teken op een andere eigen rekening,
+  zelfde of aangrenzende dag). Voor ING niet nodig.
 
 ---
 
