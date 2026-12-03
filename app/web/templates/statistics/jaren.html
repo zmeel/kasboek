@@ -1,0 +1,38 @@
+{% from "_macros.html" import amount, chart_canvas, swatch %}
+<section class="panel">
+  <h2>Jaarvergelijking van de {{ measure_name }}</h2>
+  <p class="muted small">
+    Dezelfde maand in verschillende jaren. Deze vergelijking gebruikt alle jaren met gegevens
+    (de {{ max_years }} meest recente), los van de gekozen periode; de andere filters gelden wel.
+  </p>
+  {% if data %}
+  {{ chart_canvas("years-data", chart, "Lijngrafiek met per jaar de " ~ measure_name ~ " per kalendermaand.") }}
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Maand</th>{% for dataset in chart.datasets %}<th class="num">{{ swatch(dataset.color) }}{{ dataset.name }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for month_name in chart.labels %}
+        {% set month_index = loop.index0 %}
+        <tr>
+          <td>{{ month_name }}</td>
+          {% for row in data %}
+          {% set value = row["values"][month_index] %}
+          <td class="num nowrap">{% if value is none %}–{% else %}<a href="{{ chart.links[loop.index0][month_index] }}">{{ value | euro }}</a>{% endif %}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><th scope="row">Jaar</th>{% for row in data %}<td class="num nowrap"><strong>{{ row.total | euro }}</strong></td>{% endfor %}</tr>
+      </tfoot>
+    </table>
+    </div>
+  </details>
+  {% else %}
+  <p class="muted">Geen {{ measure_name }} gevonden voor deze selectie.</p>
+  {% endif %}
+</section>

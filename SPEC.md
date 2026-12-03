@@ -404,6 +404,8 @@ export, statistiek, label-regels):
 | `unlabeled`         | heeft helemaal geen label                                         |
 | `transaction_types` | Mutatiesoort / code                                               |
 | `include_transfers` | interne overboekingen meenemen (standaard: ja in lijst, nee in statistiek) |
+| `counterparty`      | exact deze naam van de tegenpartij (URL: `tegenpartij`)           |
+| `weekdays`          | ISO-weekdagen 1 (ma) t/m 7 (zo) (URL: `weekdag`)                  |
 
 `db/queries.py` vertaalt een `TransactionFilter` naar een SQLAlchemy `WHERE`-clausule.
 Eén functie per filteronderdeel (houdt functies onder 20 regels).
@@ -513,12 +515,40 @@ kunt doen op "alles met label Boodschappen op de betaalrekening in 2025".
 - Iedere grafiek heeft een tabelweergave ernaast/eronder en is klikbaar door naar de
   onderliggende transactielijst.
 
+Uitwerking (fase 5), pagina `/statistieken` met tabbladen (`weergave`):
+- Filter: periode (zoals het dashboard), keuze **uitgaven/inkomsten** (`maatstaf`), zoeken,
+  labels, rekeningen. Overige filters uit de transactielijst (link "Statistieken van deze
+  zoekopdracht") reizen verborgen mee; van/tot zonder `periode` worden een eigen periode.
+  Iedere grafiek linkt door naar `/transacties` met hetzelfde filter plus het aangeklikte deel.
+- **Netto per groep, bruto voor de selectie:** per label en per tegenpartij is een bedrag
+  netto (terugbetaling verlaagt de uitgaven); alleen groepen met een positief resultaat worden
+  getoond. Totalen van de hele selectie (trend, jaarvergelijking, "alle transacties",
+  noemer van het aandeel) en de groep "Zonder label" tellen alleen geld in de gekozen
+  richting, zoals het dashboard. Filtert de gebruiker op label, dan is ook het totaal netto.
+- Labels per maand: gestapelde staven; meer dan 7 labels → de kleinste samen als "Overige
+  labels". Kleuren uit de gevalideerde reeks in volgorde van grootte (labelkleuren uit de
+  database staan standaard allemaal op grijs en zijn niet op onderscheidbaarheid getoetst);
+  "Zonder label" is altijd neutraal grijs. Overlap wordt vermeld.
+- Verdeling: alleen liggende staven (geen taart), grafiek toont de 15 grootste, tabel alles,
+  met aandeel in procenten.
+- Trend: van de gefilterde transacties (kies een label in het filter voor één label).
+- Jaarvergelijking: los van de gekozen periode, de 7 recentste jaren; maanden buiten de
+  periode met gegevens zijn leeg (niet € 0).
+- Tegenpartijen: de 100 grootste, met aantal, gemiddeld bedrag, eerste/laatste datum.
+- Terugkerende posten: per maand opgeteld per tegenpartij; terugkerend als minstens 3
+  maanden én minstens de helft van de maanden waarin de tegenpartij voorkomt binnen 10%
+  (minimaal € 1) van het mediane maandbedrag liggen. "Loopt nog" = ook in de laatste of
+  voorlaatste maand van de periode.
+- Weekdag en bedragen: losse transacties in de gekozen richting (bruto). Bedragklassen
+  € 0–5–10–25–50–100–250–500–1.000–2.500–meer, ondergrens inclusief.
+
 ### 6.4 Implementatie
 
 - Aggregaties gebeuren in SQL (`GROUP BY strftime('%Y-%m', booking_date)`), niet in Python-loops.
 - Services leveren eenvoudige dataclasses/dicts; de web-laag zet die om naar Chart.js-JSON.
-- Eén gedeelde `charts.js` met kleine functies per grafiektype; consistent kleurgebruik
-  (labelkleur uit de database waar van toepassing). Licht en donker thema.
+- Eén gedeelde `charts.js` die iedere `<canvas data-chart="id">` tekent uit een generiek
+  JSON-formaat (`app/web/charts.py`: labels, datasets met kleur-token, links, layout
+  grouped/stacked/horizontal/histogram). Licht en donker thema via CSS-tokens.
 
 ---
 

@@ -1,0 +1,28 @@
+{% from "_macros.html" import amount, chart_canvas %}
+{% set chosen = labels | selectattr("label.id", "in", search.labels_any + search.labels_all) | map(attribute="label.name") | list %}
+<section class="panel">
+  <h2>Trend van {{ chosen | join(", ") if chosen else "de gekozen transacties" }}</h2>
+  <p class="muted small">
+    {{ measure_names[selection.measure] }} per maand en het gemiddelde over de laatste 3 maanden.
+    {% if not chosen %}Kies een label in het filter om de trend van één label te zien.{% endif %}
+  </p>
+  {{ chart_canvas("trend-data", chart, "Staafgrafiek van de " ~ measure_name ~ " per maand met het voortschrijdend gemiddelde als lijn.") }}
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Maand</th><th class="num">{{ measure_names[selection.measure] }}</th><th class="num">Gemiddelde 3 maanden</th></tr></thead>
+      <tbody>
+        {% for month in data.months %}
+        {% set average = data.averages[loop.index0] %}
+        <tr>
+          <td><a href="{{ chart.links[loop.index0] }}">{{ month | month }}</a></td>
+          <td class="num nowrap">{{ data["values"][loop.index0] | euro }}</td>
+          <td class="num nowrap">{{ average | euro if average is not none else "–" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>

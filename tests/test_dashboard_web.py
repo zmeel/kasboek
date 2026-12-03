@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import date
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -23,14 +24,22 @@ def import_fixtures(client: TestClient) -> None:
             run_import(session, name, fixture_bytes(name))
 
 
-def chart_data(html: str, element_id: str) -> dict[str, object]:
+def chart_data(html: str, element_id: str) -> dict[str, Any]:
     """The JSON of one chart on the page."""
     match = re.search(
         rf'<script type="application/json" id="{element_id}">(.*?)</script>', html, re.S
     )
     assert match, element_id
-    data: dict[str, object] = json.loads(match.group(1))
+    data: dict[str, Any] = json.loads(match.group(1))
     return data
+
+
+def dataset(chart: dict[str, Any], name: str) -> list[int | None]:
+    """The values of the dataset with this name."""
+    matches = [item["values"] for item in chart["datasets"] if item["name"] == name]
+    assert matches, name
+    values: list[int | None] = matches[0]
+    return values
 
 
 def test_overview_shows_key_figures_of_the_period(client: TestClient) -> None:
@@ -48,8 +57,8 @@ def test_overview_has_chart_data_and_tables(client: TestClient) -> None:
     html = client.get(FIRST_QUARTER).text
     monthly = chart_data(html, "monthly-data")
     assert monthly["labels"] == ["jan 2026", "feb 2026", "mrt 2026"]
-    assert monthly["expenses"] == [12500, 450, 345000]
-    assert chart_data(html, "wealth-data")["total"] == [345000, 1344550, 999862]
+    assert dataset(monthly, "Uitgaven") == [12500, 450, 345000]
+    assert dataset(chart_data(html, "wealth-data"), "Totaal") == [345000, 1344550, 999862]
     assert "chart.umd.min.js" in html
     assert html.count("<summary>Tabel</summary>") == 2
 
@@ -94,8 +103,8 @@ def test_small_accounts_are_folded_beyond_the_palette() -> None:
         for number in range(MAX_ACCOUNT_LINES + 2)
     ]
     data = wealth_chart(WealthSeries([date(2026, 1, 1)], lines))
-    names = [line["name"] for line in data["lines"]]
-    assert len(names) == MAX_ACCOUNT_LINES
+    names = [item["name"] for item in data["datasets"]]
+    assert len(names) == MAX_ACCOUNT_LINES + 1  # the total plus the accounts
     assert names[-1] == OTHER_ACCOUNTS
-    assert data["lines"][-1]["values"] == [0 + 100 + 200]
-    assert data["total"] == [sum(number * 100 for number in range(MAX_ACCOUNT_LINES + 2))]
+    assert dataset(data, OTHER_ACCOUNTS) == [0 + 100 + 200]
+    assert dataset(data, "Totaal") == [sum(number * 100 for number in range(MAX_ACCOUNT_LINES + 2))]

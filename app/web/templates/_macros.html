@@ -11,3 +11,14 @@
   {% for item in labels %}<option value="{{ item.label.name }}">{{ item.path }}</option>{% endfor %}
 </datalist>
 {%- endmacro %}
+
+{% macro chart_canvas(id, data, description, height=None) -%}
+<div class="chart-box" {% if height %}style="height: {{ height }}rem"{% endif %}>
+  <canvas data-chart="{{ id }}" role="img" aria-label="{{ description }} De tabel eronder bevat dezelfde cijfers."></canvas>
+</div>
+<script type="application/json" id="{{ id }}">{{ data | tojson }}</script>
+{%- endmacro %}
+
+{% macro swatch(color) -%}
+<span class="swatch" style="background: var(--{{ color }})" aria-hidden="true"></span>
+{%- endmacro %}

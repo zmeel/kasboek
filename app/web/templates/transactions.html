@@ -39,6 +39,18 @@
     </label>
   </div>
 
+  {% set chosen_days = params.getlist("weekdag") %}
+  {% if params.get("tegenpartij") or chosen_days %}
+  <div class="filter-row">
+    {% if params.get("tegenpartij") %}
+    <label class="check"><input type="checkbox" name="tegenpartij" value="{{ params.get('tegenpartij') }}" checked> Alleen tegenpartij <strong>{{ params.get("tegenpartij") }}</strong></label>
+    {% endif %}
+    {% for day in chosen_days if day in weekday_names %}
+    <label class="check"><input type="checkbox" name="weekdag" value="{{ day }}" checked> Alleen op {{ weekday_names[day] }}</label>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <details {% if chosen_labels or excluded_labels or chosen_accounts or chosen_types or params.get('min') or params.get('max') or params.get('zonder_label') or params.get('zonder_overboekingen') %}open{% endif %}>
     <summary>Meer filters</summary>
     <div class="filter-row">
@@ -92,6 +104,7 @@
   <div class="actions">
     <button type="submit">Zoeken</button>
     <a href="/transacties">Filters wissen</a>
+    <a href="/statistieken?{{ filter_query }}">Statistieken van deze zoekopdracht</a>
   </div>
 </form>
 

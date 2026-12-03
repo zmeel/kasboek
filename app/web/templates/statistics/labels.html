@@ -1,0 +1,43 @@
+{% from "_macros.html" import amount, chart_canvas, swatch %}
+<section class="panel">
+  <h2>{{ measure_names[selection.measure] }} per label per maand</h2>
+  {% if data.rows %}
+  <p class="muted small">Klik op een stuk van een staaf voor de transacties van dat label in die maand.</p>
+  {{ chart_canvas("labels-data", chart, "Gestapelde staafgrafiek van de " ~ measure_name ~ " per label per maand.") }}
+  {% if data.overlap %}
+  <p class="muted small">
+    {{ data.overlap | thousands }} {{ "transactie heeft" if data.overlap == 1 else "transacties hebben" }} meer dan
+    één label en {{ "telt" if data.overlap == 1 else "tellen" }} bij elk daarvan mee. De labels samen zijn daardoor
+    meer dan het werkelijke totaal in de onderste regel.
+  </p>
+  {% endif %}
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table class="matrix">
+      <thead>
+        <tr><th>Label</th>{% for month in data.months %}<th class="num">{{ month | month }}</th>{% endfor %}<th class="num">Totaal</th></tr>
+      </thead>
+      <tbody>
+        {% for row in data.rows %}
+        <tr>
+          <th scope="row">{{ swatch(colors[loop.index0]) }}<a href="{{ label_link(selection, row.label) }}">{{ row.name }}</a></th>
+          {% for value in row["values"] %}<td class="num nowrap">{{ value | euro if value else "–" }}</td>{% endfor %}
+          <td class="num nowrap"><strong>{{ row.total | euro }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Alle transacties</th>
+          {% for value in month_totals %}<td class="num nowrap">{{ value | euro }}</td>{% endfor %}
+          <td class="num nowrap"><strong>{{ month_totals | sum | euro }}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </details>
+  {% else %}
+  <p class="muted">Geen {{ measure_name }} gevonden voor deze selectie.</p>
+  {% endif %}
+</section>

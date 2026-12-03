@@ -17,6 +17,7 @@ from app.db.queries import TransactionFilter, filter_conditions
 from app.services.account_service import AccountOverview, account_overviews
 from app.services.period import Period
 from app.services.search_service import calculate_totals
+from app.services.statistics.common import several_labels_count
 from app.services.wealth_service import Wealth, WealthSeries, month_end_balances, wealth_on
 
 TOP_LIST_SIZE = 10
@@ -186,16 +187,7 @@ def top_expense_labels(session: Session, period: Period) -> list[LabelTotal]:
 
 def overlap_count(session: Session, period: Period, label_ids: list[int]) -> int:
     """How many transactions in the period have more than one of these labels."""
-    multi_labelled = (
-        select(TransactionLabel.transaction_id)
-        .where(TransactionLabel.label_id.in_(label_ids))
-        .group_by(TransactionLabel.transaction_id)
-        .having(func.count() > 1)
-    )
-    query = select(func.count(Transaction.id)).where(
-        Transaction.id.in_(multi_labelled), *filter_conditions(period_filter(period))
-    )
-    return session.scalar(query) or 0
+    return several_labels_count(session, period_filter(period), label_ids)
 
 
 def top_counterparties(session: Session, period: Period) -> list[CounterpartyTotal]:

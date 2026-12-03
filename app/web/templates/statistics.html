@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount, chart_canvas, swatch %}
+{% block title %}Statistieken · Kasboek{% endblock %}
+{% block scripts %}
+{% if selection %}
+<script src="{{ url_for('static', path='chart.umd.min.js') }}" defer></script>
+<script src="{{ url_for('static', path='charts.js') }}" defer></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<h1>Statistieken</h1>
+
+{% if not selection %}
+<p class="muted">Er zijn nog geen transacties. <a href="/importeren">Importeer een bankbestand</a> om te beginnen.</p>
+{% else %}
+{% set period = selection.period %}
+{% set search = selection.search %}
+{% set measure_name = measure_names[selection.measure] | lower %}
+
+{% for error in selection.errors %}<p class="notice notice-error" role="alert">{{ error }} (dit is genegeerd)</p>{% endfor %}
+
+<form method="get" action="/statistieken" class="panel filters">
+  <input type="hidden" name="weergave" value="{{ selection.view.value }}">
+  {% for key, value in hidden_filters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <div class="filter-row">
+    <label>Periode
+      <select name="periode">
+        {% for choice, name in period_names.items() %}
+        <option value="{{ choice.value }}" {% if choice == period.choice %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Van <input type="date" name="van" value="{{ period.start.isoformat() }}" onchange="this.form.periode.value='{{ custom_choice.value }}'"></label>
+    <label>Tot en met <input type="date" name="tot" value="{{ period.end.isoformat() }}" onchange="this.form.periode.value='{{ custom_choice.value }}'"></label>
+    <label>Bedragen
+      <select name="maatstaf">
+        {% for measure, name in measure_names.items() %}
+        <option value="{{ measure.value }}" {% if measure == selection.measure %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <div class="filter-row">
+    <label class="grow">Zoeken
+      <input type="search" name="q" value="{{ search.text or '' }}" placeholder="naam, omschrijving, mededelingen, rekening of bedrag">
+    </label>
+    <label>Met label
+      <select name="label" multiple size="4">
+        {% for item in labels %}
+        <option value="{{ item.label.id }}" {% if item.label.id in search.labels_any or item.label.id in search.labels_all %}selected{% endif %}>{{ item.path }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if accounts | length > 1 %}
+    <fieldset>
+      <legend>Rekening</legend>
+      {% for account in accounts %}
+      <label class="check"><input type="checkbox" name="rekening" value="{{ account.id }}" {% if account.id in search.account_ids %}checked{% endif %}> {{ account.display_name }}</label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+  </div>
+  {% if hidden_filters %}
+  <p class="muted small">Ook actief: filters uit de transactielijst ({{ hidden_filter_names | join(", ") }}).</p>
+  {% endif %}
+  <div class="actions">
+    <button type="submit">Toon</button>
+    <a href="/statistieken?weergave={{ selection.view.value }}">Filters wissen</a>
+    <a href="{{ selection.transactions_link() }}">Bekijk deze transacties</a>
+  </div>
+  <p class="muted small">
+    {{ period.start | dutch_date }} t/m {{ period.end | dutch_date }}. Per label en per tegenpartij
+    zijn de {{ measure_name }} netto: een terugbetaling verlaagt de uitgaven. Totalen van de hele
+    selectie tellen alleen de {{ measure_name }} zelf, behalve als je op label filtert.
+    Interne overboekingen tellen niet mee.
+  </p>
+</form>
+
+<nav class="tabs" aria-label="Statistieken">
+  {% for view, name, link in views %}
+  <a href="{{ link }}" {% if view == selection.view %}aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
+</nav>
+
+{% include "statistics/" ~ selection.view.value ~ ".html" %}
+{% endif %}
+{% endblock %}

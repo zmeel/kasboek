@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from starlette.datastructures import ImmutableMultiDict
 
-from app.db.queries import Direction, TransactionFilter
+from app.db.queries import DAYS_PER_WEEK, Direction, TransactionFilter
 from app.money import parse_amount
 
 TEXT = "q"
@@ -24,6 +24,8 @@ WITHOUT_LABEL = "niet_label"
 UNLABELED = "zonder_label"
 TRANSACTION_TYPE = "soort"
 HIDE_TRANSFERS = "zonder_overboekingen"
+COUNTERPARTY = "tegenpartij"
+WEEKDAY = "weekdag"
 PAGE = "pagina"
 SORT = "sorteer"
 
@@ -76,6 +78,8 @@ def choice_fields(params: MultiValues) -> dict[str, Any]:
             str(value) for value in params.getlist(TRANSACTION_TYPE) if value
         ),
         "include_transfers": not text_value(params, HIDE_TRANSFERS),
+        "counterparty": text_value(params, COUNTERPARTY),
+        "weekdays": tuple(day for day in int_values(params, WEEKDAY) if 1 <= day <= DAYS_PER_WEEK),
     }
 
 

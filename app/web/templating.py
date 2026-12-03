@@ -25,6 +25,17 @@ MONTH_ABBREVIATIONS = (
     "dec",
 )
 
+# ISO weekday number (as text, like the URL parameter) -> Dutch name.
+WEEKDAY_NAMES = {
+    "1": "maandag",
+    "2": "dinsdag",
+    "3": "woensdag",
+    "4": "donderdag",
+    "5": "vrijdag",
+    "6": "zaterdag",
+    "7": "zondag",
+}
+
 
 def format_date(value: date) -> str:
     """Format a date in Dutch notation, for example 31-01-2026."""
@@ -60,6 +71,7 @@ def create_templates() -> Jinja2Templates:
     templates.env.filters["thousands"] = format_count
     templates.env.filters["decimal"] = format_decimal
     templates.env.filters["percent"] = format_percent
+    templates.env.globals["weekday_names"] = WEEKDAY_NAMES
     return templates
 
 

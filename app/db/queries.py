@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Integer, Select, cast, exists, func, or_, select
 
 from app.db.models import Transaction, TransactionLabel
 from app.money import parse_amount
 
 LIKE_ESCAPE = "\\"
+DAYS_PER_WEEK = 7
 
 
 class Direction(StrEnum):
@@ -42,6 +43,8 @@ class TransactionFilter:
     transaction_types: tuple[str, ...] = ()
     include_transfers: bool = True
     transaction_ids: tuple[int, ...] = ()
+    counterparty: str | None = None
+    weekdays: tuple[int, ...] = ()  # ISO: 1 = Monday ... 7 = Sunday
 
 
 Condition = ColumnElement[bool]
@@ -59,6 +62,8 @@ def filter_conditions(search: TransactionFilter) -> list[Condition]:
         type_conditions,
         transfer_conditions,
         id_conditions,
+        counterparty_conditions,
+        weekday_conditions,
     ]
     return [condition for build in builders for condition in build(search)]
 
@@ -181,6 +186,26 @@ def id_conditions(search: TransactionFilter) -> list[Condition]:
     if not search.transaction_ids:
         return []
     return [Transaction.id.in_(search.transaction_ids)]
+
+
+def counterparty_conditions(search: TransactionFilter) -> list[Condition]:
+    """Exactly this counterparty name."""
+    if search.counterparty is None:
+        return []
+    return [Transaction.counterparty_name == search.counterparty]
+
+
+def weekday_conditions(search: TransactionFilter) -> list[Condition]:
+    """Booked on one of the given ISO weekdays."""
+    if not search.weekdays:
+        return []
+    sqlite_days = [weekday % DAYS_PER_WEEK for weekday in search.weekdays]  # SQLite: 0 = Sunday
+    return [sqlite_weekday().in_(sqlite_days)]
+
+
+def sqlite_weekday() -> ColumnElement[int]:
+    """Day of the week of the booking date as SQLite numbers it: 0 = Sunday ... 6 = Saturday."""
+    return cast(func.strftime("%w", Transaction.booking_date), Integer)
 
 
 def matching_ids(search: TransactionFilter) -> Select[int]:

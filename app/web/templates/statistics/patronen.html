@@ -1,0 +1,47 @@
+{% from "_macros.html" import amount, chart_canvas %}
+<section class="panel">
+  <h2>{{ measure_names[selection.measure] }} per weekdag</h2>
+  <p class="muted small">Losse transacties (bruto, zonder verrekening van terugbetalingen), naar de dag van boeking.</p>
+  {{ chart_canvas("weekday-data", weekday_chart, "Staafgrafiek van de " ~ measure_name ~ " per weekdag.") }}
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Dag</th><th class="num">Aantal</th><th class="num">Totaal</th><th class="num">Gemiddeld</th></tr></thead>
+      <tbody>
+        {% for day in days %}
+        <tr>
+          <td><a href="{{ weekday_chart.links[loop.index0] }}">{{ weekday_names[day.weekday | string] }}</a></td>
+          <td class="num">{{ day.count | thousands }}</td>
+          <td class="num nowrap">{{ day.total | euro }}</td>
+          <td class="num nowrap">{{ day.average | euro }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>
+
+<section class="panel">
+  <h2>Verdeling van de bedragen</h2>
+  <p class="muted small">Aantal transacties per bedragklasse. Klik op een staaf voor die transacties.</p>
+  {{ chart_canvas("histogram-data", histogram_chart, "Histogram van het aantal transacties per bedragklasse.") }}
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Bedrag</th><th class="num">Aantal</th><th class="num">Totaal</th></tr></thead>
+      <tbody>
+        {% for item in bins %}
+        <tr>
+          <td><a href="{{ histogram_chart.links[loop.index0] }}">{{ bin_labels[loop.index0] }}</a></td>
+          <td class="num">{{ item.count | thousands }}</td>
+          <td class="num nowrap">{{ item.total | euro }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>

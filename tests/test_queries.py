@@ -135,3 +135,19 @@ def test_options_combine_with_and(session: Session) -> None:
     search = TransactionFilter(text="ah", amount_min_cents=1000, date_from=date(2026, 1, 1))
     query = select(Transaction.amount_cents).where(*filter_conditions(search))
     assert list(session.scalars(query)) == [-5000]
+
+
+def test_counterparty_must_match_exactly(session: Session) -> None:
+    make_transaction(session, description="A", counterparty_name="Albert Heijn")
+    make_transaction(session, description="B", counterparty_name="Albert Heijn Utrecht")
+    found = matching_descriptions(session, TransactionFilter(counterparty="Albert Heijn"))
+    assert found == {"A"}
+
+
+def test_weekdays_use_iso_numbers(session: Session) -> None:
+    make_transaction(session, description="maandag", booking_date=date(2026, 1, 5))
+    make_transaction(session, description="zaterdag", booking_date=date(2026, 1, 10))
+    make_transaction(session, description="zondag", booking_date=date(2026, 1, 11))
+    weekend = TransactionFilter(weekdays=(6, 7))
+    assert matching_descriptions(session, weekend) == {"zaterdag", "zondag"}
+    assert matching_descriptions(session, TransactionFilter(weekdays=(1,))) == {"maandag"}

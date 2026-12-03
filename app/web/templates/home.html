@@ -106,7 +106,7 @@
   <h2>Inkomsten en uitgaven per maand</h2>
   <p class="muted small">Klik op een maand om de transacties te zien.</p>
   <div class="chart-box">
-    <canvas id="monthly-chart" role="img" aria-label="Staafgrafiek van inkomsten en uitgaven per maand, met netto als lijn. De tabel eronder bevat dezelfde cijfers."></canvas>
+    <canvas data-chart="monthly-data" role="img" aria-label="Staafgrafiek van inkomsten en uitgaven per maand, met netto als lijn. De tabel eronder bevat dezelfde cijfers."></canvas>
   </div>
   <script type="application/json" id="monthly-data">{{ monthly_chart | tojson }}</script>
   <details>
@@ -134,7 +134,7 @@
   {% if dashboard.wealth_series.lines %}
   <p class="muted small">Saldo aan het eind van iedere maand. Een rekening telt mee vanaf de eerste geïmporteerde transactie.</p>
   <div class="chart-box">
-    <canvas id="wealth-chart" role="img" aria-label="Lijngrafiek van het saldo per rekening en in totaal aan het eind van iedere maand. De tabel eronder bevat dezelfde cijfers."></canvas>
+    <canvas data-chart="wealth-data" role="img" aria-label="Lijngrafiek van het saldo per rekening en in totaal aan het eind van iedere maand. De tabel eronder bevat dezelfde cijfers."></canvas>
   </div>
   <script type="application/json" id="wealth-data">{{ wealth_chart | tojson }}</script>
   <details>
@@ -142,17 +142,17 @@
     <div class="table-scroll">
     <table>
       <thead>
-        <tr><th>Maand</th>{% for line in wealth_chart.lines %}<th class="num">{{ line.name }}</th>{% endfor %}<th class="num">Totaal</th></tr>
+        <tr><th>Maand</th>{% for dataset in wealth_chart.datasets %}<th class="num">{{ dataset.name }}</th>{% endfor %}</tr>
       </thead>
       <tbody>
         {% for label in wealth_chart.labels %}
         {% set index = loop.index0 %}
         <tr>
           <td>{{ label }}</td>
-          {% for line in wealth_chart.lines %}
-          <td class="num nowrap">{{ line["values"][index] | euro if line["values"][index] is not none else "–" }}</td>
+          {% for dataset in wealth_chart.datasets %}
+          {% set value = dataset["values"][index] %}
+          <td class="num nowrap">{{ value | euro if value is not none else "–" }}</td>
           {% endfor %}
-          <td class="num nowrap">{{ wealth_chart.total[index] | euro if wealth_chart.total[index] is not none else "–" }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -206,7 +206,7 @@
         {% for item in dashboard.top_counterparties %}
         <tr>
           <td>
-            <a href="/transacties?{{ period_query }}&amp;q={{ item.name | urlencode }}">{{ item.name }}</a>
+            <a href="/transacties?{{ period_query }}&amp;tegenpartij={{ item.name | urlencode }}">{{ item.name }}</a>
             <span class="share-bar" style="--share: {{ (item.expense_cents * 100 / largest) | round(1) }}%"></span>
           </td>
           <td class="num">{{ item.count | thousands }}</td>

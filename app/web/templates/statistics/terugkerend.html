@@ -1,0 +1,34 @@
+<section class="panel">
+  <h2>Terugkerende posten</h2>
+  <p class="muted small">
+    Tegenpartijen met in minstens 3 maanden een vergelijkbaar bedrag (hooguit 10% of € 1 verschil
+    met het gebruikelijke bedrag), in minstens de helft van de maanden waarin ze voorkomen.
+    Bijvoorbeeld abonnementen en vaste lasten. "Loopt nog" betekent: ook
+    in de laatste of voorlaatste maand van de periode.
+  </p>
+  {% if data %}
+  {% set active = data | selectattr("last_month", "ge", active_since) | list %}
+  <p><strong>{{ active | sum(attribute="typical_amount") | euro }}</strong> per maand aan {{ active | length }} lopende posten.</p>
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Tegenpartij</th><th class="num">Gebruikelijk bedrag</th><th class="num">Maanden</th><th>Eerste</th><th>Laatste</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      {% for item in data %}
+      <tr>
+        <td><a href="{{ selection.transactions_link(tegenpartij=item.name) }}">{{ item.name }}</a></td>
+        <td class="num nowrap">{{ item.typical_amount | euro }}</td>
+        <td class="num">{{ item.months | length }}</td>
+        <td class="nowrap">{{ item.first_month | month }}</td>
+        <td class="nowrap">{{ item.last_month | month }}</td>
+        <td>{{ "Loopt nog" if item.last_month >= active_since else "Gestopt?" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Geen terugkerende posten gevonden in deze periode. Kies eventueel een langere periode.</p>
+  {% endif %}
+</section>
