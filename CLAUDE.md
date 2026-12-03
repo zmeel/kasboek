@@ -5,6 +5,13 @@ Docker) die bank-CSV's inleest, transacties labelt en financiële overzichten en
 toont. **De volledige specificatie staat in `SPEC.md` — lees die eerst en volg de fasering
 uit §10.**
 
+## Werkafspraak: alleen bouwen op verzoek
+
+- **Bouw of wijzig alleen iets als de gebruiker daar expliciet om vraagt.**
+- Stelt de gebruiker een vraag, geef dan alleen antwoord. Begin niet uit jezelf met bouwen.
+- Bij twijfel of iets een vraag of een opdracht is: vraag het na.
+- Committen en pushen naar GitHub van werk dat wél gevraagd is, mag zonder aparte toestemming.
+
 ## Commando's
 
 ```bash
