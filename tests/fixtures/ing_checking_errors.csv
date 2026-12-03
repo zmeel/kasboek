@@ -1,0 +1,6 @@
+"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"
+"20260120";"Goede Regel";"NL00TEST0000000001";"";"BA";"Af";"10,00";"Betaalautomaat";"";"100,00";""
+"20260121";"Fout Bedrag";"NL00TEST0000000001";"";"BA";"Af";"tien";"Betaalautomaat";"";"90,00";""
+"20260122";"Fout Af Bij";"NL00TEST0000000001";"";"BA";"Weg";"10,00";"Betaalautomaat";"";"80,00";""
+"20260123";"Te weinig kolommen";"NL00TEST0000000001"
+"2026-13-45";"Foute Datum";"NL00TEST0000000001";"";"BA";"Af";"10,00";"Betaalautomaat";"";"70,00";""

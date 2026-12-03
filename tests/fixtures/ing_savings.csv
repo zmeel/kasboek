@@ -1,0 +1,3 @@
+"Datum";"Omschrijving";"Rekening";"Rekening naam";"Tegenrekening";"Af Bij";"Bedrag";"Valuta";"Mutatiesoort";"Mededelingen";"Saldo na mutatie"
+"2026-03-31";"Rente";"T 123-4567";"Oranje Spaarrekening";"";"Bij";"3,12";"EUR";"Rente";"";"10503,12"
+"2026-02-01";"Overboeking van betaalrekening NL00TEST0000000001";"T 123-4567";"Oranje Spaarrekening";"NL00TEST0000000001";"Bij";"500,00";"EUR";"Inleg";"";"10500,00"

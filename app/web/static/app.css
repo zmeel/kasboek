@@ -69,3 +69,44 @@ body {
 .muted { color: var(--muted); }
 .amount-in { color: var(--income); }
 .amount-out { color: var(--expense); }
+
+h2 { font-size: 1.125rem; margin-top: 0; }
+
+.panel {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.notice { padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); }
+.notice-error { border-color: var(--expense); color: var(--expense); }
+.notice-success { border-color: var(--income); color: var(--income); }
+
+button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--surface);
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.button-danger { background: transparent; color: var(--expense); border-color: var(--expense); padding: 0.25rem 0.75rem; }
+
+.upload-form, .actions { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.actions a { color: var(--muted); }
+
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.5rem; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-weight: 500; font-size: 0.875rem; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+
+.error-list { margin: 0; padding-left: 1.25rem; }

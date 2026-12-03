@@ -1,0 +1,7 @@
+"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"
+"20260215";"Pin  Bakkerij De Test UTRECHT NLD";"NL00TEST0000000001";"";"BA";"Af";"4,50";"Betaalautomaat";"Pasvolgnr: 901 15-02-2026 09:12 Transactie: P00001 Term: TEST01 Apple Pay Valutadatum: 15-02-2026";"2945,50";""
+"20260201";"Oranje Spaarrekening";"NL00TEST0000000001";"";"GT";"Af";"500,00";"Online bankieren";"Naar Oranje spaarrekening T1234567 Valutadatum: 01-02-2026";"2950,00";""
+"20260125";"Werkgever Test BV";"NL00TEST0000000001";"NL00TEST0000000099";"OV";"Bij";"3.000,00";"Overschrijving";"Naam: Werkgever Test BV Omschrijving: Salaris januari IBAN: NL00TEST0000000099";"3450,00";"salaris"
+"20260110";"Pin  Koffiebar UTRECHT NLD";"NL00TEST0000000001";"";"BA";"Af";"2,50";"Betaalautomaat";"Pasvolgnr: 901 10-01-2026 10:00 Transactie: P00002 Term: TEST02 Valutadatum: 10-01-2026";"450,00";""
+"20260110";"Pin  Koffiebar UTRECHT NLD";"NL00TEST0000000001";"";"BA";"Af";"2,50";"Betaalautomaat";"Pasvolgnr: 901 10-01-2026 10:00 Transactie: P00002 Term: TEST02 Valutadatum: 10-01-2026";"452,50";""
+"20260105";"Energie Test NV";"NL00TEST0000000001";"NL00TEST0000000098";"IC";"Af";"120,00";"Incasso";"Naam: Energie Test NV Omschrijving: Termijnbedrag januari";"455,00";""

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Importeren · Kasboek{% endblock %}
+{% block content %}
+<h1>Importeren</h1>
+
+{% if error %}
+<p class="notice notice-error" role="alert">{{ error }}</p>
+{% endif %}
+{% if imported %}
+<p class="notice notice-success" role="status">
+  {{ imported.batch.filename }} is geïmporteerd: {{ imported.batch.rows_imported }} nieuw,
+  {{- " " }}{{ imported.batch.rows_duplicate }} al aanwezig, {{ imported.batch.rows_failed }} niet leesbaar.
+</p>
+{% endif %}
+{% if deleted %}
+<p class="notice notice-success" role="status">De import is verwijderd.</p>
+{% endif %}
+
+<section class="panel">
+  <h2>Bestand uploaden</h2>
+  <p class="muted">CSV-export van een ING betaal- of spaarrekening, maximaal {{ max_upload_mb }} MB.
+    Je ziet eerst wat er geïmporteerd wordt.</p>
+  <form method="post" action="/importeren" enctype="multipart/form-data" class="upload-form">
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Bekijken</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Eerdere imports</h2>
+  {% if batches %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Datum</th><th>Bestand</th><th>Formaat</th>
+        <th class="num">Nieuw</th><th class="num">Al aanwezig</th><th class="num">Fout</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in batches %}
+      <tr>
+        <td>{{ item.batch.imported_at | dutch_date }}</td>
+        <td>{{ item.batch.filename }}</td>
+        <td>{{ item.importer_display_name }}</td>
+        <td class="num">{{ item.batch.rows_imported }}</td>
+        <td class="num">{{ item.batch.rows_duplicate }}</td>
+        <td class="num">{{ item.batch.rows_failed }}</td>
+        <td>
+          <form method="post" action="/importeren/{{ item.batch.id }}/verwijderen"
+                onsubmit="return confirm('Deze import en de {{ item.batch.rows_imported }} transacties ervan verwijderen? Labels op die transacties gaan ook verloren.');">
+            <button type="submit" class="button-danger">Verwijderen</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nog geen imports.</p>
+  {% endif %}
+</section>
+{% endblock %}

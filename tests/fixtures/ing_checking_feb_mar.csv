@@ -1,0 +1,5 @@
+"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"
+"20260315";"Autohandel Test";"NL00TEST0000000001";"NL00TEST0000000097";"OV";"Af";"2.500,00";"Online bankieren";"Naam: Autohandel Test Omschrijving: Aanbetaling";"-504,50";""
+"20260301";"Verhuurder Test BV";"NL00TEST0000000001";"NL00TEST0000000096";"OV";"Af";"950,00";"Online bankieren";"Huur maart";"1995,50";""
+"20260215";"Pin  Bakkerij De Test UTRECHT NLD";"NL00TEST0000000001";"";"BA";"Af";"4,50";"Betaalautomaat";"Pasvolgnr: 901 15-02-2026 09:12 Transactie: P00001 Term: TEST01 Apple Pay Valutadatum: 15-02-2026";"2945,50";""
+"20260201";"Oranje Spaarrekening";"NL00TEST0000000001";"";"GT";"Af";"500,00";"Online bankieren";"Naar Oranje spaarrekening T1234567 Valutadatum: 01-02-2026";"2950,00";""

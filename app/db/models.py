@@ -109,6 +109,7 @@ class Transaction(Base):
     balance_after_cents: Mapped[int | None]
     bank_tag: Mapped[str | None] = mapped_column(Text)
     is_internal_transfer: Mapped[bool] = mapped_column(server_default=false())
+    is_internal_transfer_manual: Mapped[bool] = mapped_column(server_default=false())
     fingerprint: Mapped[str] = mapped_column(String(64))
     raw_data: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)

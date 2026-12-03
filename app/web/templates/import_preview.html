@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Controleren · Kasboek{% endblock %}
+{% block content %}
+<h1>Import controleren</h1>
+
+<section class="panel">
+  <dl class="facts">
+    <dt>Bestand</dt><dd>{{ preview.filename }}</dd>
+    <dt>Formaat</dt><dd>{{ preview.importer_display_name }}</dd>
+    <dt>Rekening(en)</dt><dd>{{ preview.account_numbers | join(", ") or "–" }}</dd>
+    <dt>Periode</dt>
+    <dd>
+      {% if preview.first_date %}{{ preview.first_date | dutch_date }} t/m {{ preview.last_date | dutch_date }}{% else %}–{% endif %}
+    </dd>
+  </dl>
+</section>
+
+<section class="tiles">
+  <div class="tile"><span class="tile-label">Regels in bestand</span><span class="tile-value">{{ preview.rows_total }}</span></div>
+  <div class="tile"><span class="tile-label">Nieuw</span><span class="tile-value">{{ preview.rows_new }}</span></div>
+  <div class="tile"><span class="tile-label">Al aanwezig</span><span class="tile-value">{{ preview.rows_duplicate }}</span></div>
+  <div class="tile"><span class="tile-label">Niet leesbaar</span><span class="tile-value">{{ preview.errors | length }}</span></div>
+</section>
+
+{% if preview.errors %}
+<section class="panel">
+  <h2>Regels die niet gelezen konden worden</h2>
+  <p class="muted">Deze regels worden overgeslagen; de rest kan wel geïmporteerd worden.</p>
+  <ul class="error-list">
+    {% for row_error in preview.errors[:50] %}
+    <li>Regel {{ row_error.line_number }}: {{ row_error.message }}</li>
+    {% endfor %}
+  </ul>
+  {% if preview.errors | length > 50 %}
+  <p class="muted">… en nog {{ preview.errors | length - 50 }} regels.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if preview.already_imported %}
+<p class="notice notice-error" role="alert">Dit bestand is al eerder geïmporteerd.</p>
+<p><a href="/importeren">Terug naar importeren</a></p>
+{% else %}
+<form method="post" action="/importeren/bevestigen" class="actions">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button type="submit"{% if preview.rows_new == 0 %} disabled{% endif %}>
+    {{ preview.rows_new }} {{ "transactie" if preview.rows_new == 1 else "transacties" }} importeren
+  </button>
+  <a href="/importeren">Annuleren</a>
+</form>
+{% if preview.rows_new == 0 %}
+<p class="muted">Er zijn geen nieuwe transacties in dit bestand.</p>
+{% endif %}
+{% endif %}
+{% endblock %}
