@@ -49,7 +49,7 @@ body {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
@@ -110,3 +110,61 @@ th { color: var(--muted); font-weight: 500; font-size: 0.875rem; }
 .facts dd { margin: 0; }
 
 .error-list { margin: 0; padding-left: 1.25rem; }
+
+a { color: var(--accent); }
+.small { font-size: 0.8125rem; }
+.nowrap { white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+input[type="text"], input[type="search"], input[type="date"], select {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+input[type="color"] { height: 2.25rem; width: 3rem; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; }
+
+.filters { display: flex; flex-direction: column; gap: 0.75rem; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: flex-end; }
+.filter-row > label, .filter-row > fieldset { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; color: var(--muted); }
+.filter-row .grow { flex: 1 1 16rem; }
+.filter-row .grow input { width: 100%; }
+.filter-row select[multiple] { min-width: 12rem; }
+fieldset { border: none; margin: 0; padding: 0; }
+legend { padding: 0; margin-bottom: 0.25rem; }
+label.check { flex-direction: row !important; align-items: center; gap: 0.4rem; color: var(--text) !important; }
+details summary { cursor: pointer; color: var(--accent); margin-bottom: 0.75rem; }
+
+.button-secondary { background: transparent; color: var(--accent); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.chip::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--label-color, var(--muted));
+  flex-shrink: 0;
+}
+.chip-list { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0 0 1rem; }
+.chip-remove { padding: 0 0.25rem; border: none; background: none; color: var(--muted); font-size: 1rem; line-height: 1; }
+.chip form { display: inline; }
+
+.badge { margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 4px; background: var(--border); color: var(--muted); font-size: 0.75rem; }
+tr.transfer td { color: var(--muted); }
+.transactions td { vertical-align: top; }
+
+.pagination { display: flex; gap: 1rem; justify-content: center; align-items: center; margin: 1.5rem 0; }
+
+code { font-size: 0.8125rem; word-break: break-word; }

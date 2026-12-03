@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import label_chip %}
+{% block title %}Bevestigen · Kasboek{% endblock %}
+{% block content %}
+<h1>{{ "Label toevoegen" if is_add else "Label verwijderen" }}</h1>
+
+<section class="panel">
+  {% if is_add %}
+    <p>Label {% if label %}{{ label_chip(label) }}{% else %}<strong>{{ form.label_name }}</strong> (nieuw label){% endif %}
+      toevoegen aan <strong>{{ total - already }}</strong> transacties.</p>
+    {% if already %}<p class="muted">{{ already }} van de {{ total }} transacties hebben dit label al; die blijven ongewijzigd.</p>{% endif %}
+    <p class="muted">Labels die deze transacties al hebben, blijven staan.</p>
+  {% else %}
+    <p>Label {{ label_chip(label) }} verwijderen van <strong>{{ already }}</strong> transacties.</p>
+    {% if total - already %}<p class="muted">{{ total - already }} van de {{ total }} transacties hebben dit label niet.</p>{% endif %}
+  {% endif %}
+</section>
+
+<form method="post" action="/transacties/bulk/uitvoeren" class="actions">
+  <input type="hidden" name="actie" value="{{ form.action }}">
+  <input type="hidden" name="label_name" value="{{ form.label_name }}">
+  <input type="hidden" name="scope" value="{{ form.scope }}">
+  <input type="hidden" name="filter_query" value="{{ form.filter_query }}">
+  {% for selected_id in form.selected_ids %}<input type="hidden" name="id" value="{{ selected_id }}">{% endfor %}
+  <button type="submit" {% if (is_add and total == already) or (not is_add and already == 0) %}disabled{% endif %}>
+    {{ "Toevoegen" if is_add else "Verwijderen" }}
+  </button>
+  <a href="/transacties?{{ form.filter_query }}">Annuleren</a>
+</form>
+{% endblock %}

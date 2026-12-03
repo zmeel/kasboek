@@ -1,0 +1,13 @@
+{% macro amount(cents) -%}
+<span class="{{ 'amount-in' if cents > 0 else 'amount-out' if cents < 0 else '' }}">{{ cents | euro }}</span>
+{%- endmacro %}
+
+{% macro label_chip(label, title=None) -%}
+<span class="chip" style="--label-color: {{ label.color }}" title="{{ title or label.name }}">{{ label.name }}</span>
+{%- endmacro %}
+
+{% macro label_options(labels, id="label-options") -%}
+<datalist id="{{ id }}">
+  {% for item in labels %}<option value="{{ item.label.name }}">{{ item.path }}</option>{% endfor %}
+</datalist>
+{%- endmacro %}

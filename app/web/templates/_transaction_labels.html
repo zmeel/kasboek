@@ -1,0 +1,25 @@
+{% from "_macros.html" import label_options %}
+<div id="labels">
+  {% if label_error %}<p class="notice notice-error" role="alert">{{ label_error }}</p>{% endif %}
+  <ul class="chip-list">
+    {% for link in transaction.label_links | sort(attribute="label.name") %}
+    <li class="chip" style="--label-color: {{ link.label.color }}">
+      {{ link.label.name }}
+      <form method="post" action="/transacties/{{ transaction.id }}/labels/{{ link.label.id }}/verwijderen"
+            hx-post="/transacties/{{ transaction.id }}/labels/{{ link.label.id }}/verwijderen"
+            hx-target="#labels" hx-swap="outerHTML">
+        <button type="submit" class="chip-remove" aria-label="Label {{ link.label.name }} verwijderen">×</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="muted">Nog geen labels.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/transacties/{{ transaction.id }}/labels"
+        hx-post="/transacties/{{ transaction.id }}/labels" hx-target="#labels" hx-swap="outerHTML"
+        class="upload-form">
+    <input type="text" name="label_name" list="detail-label-options" placeholder="bestaand of nieuw label" autocomplete="off" required aria-label="Label">
+    <button type="submit">Toevoegen</button>
+    {{ label_options(labels, id="detail-label-options") }}
+  </form>
+</div>

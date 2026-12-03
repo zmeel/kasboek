@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount, label_chip, label_options %}
+{% block title %}Transacties · Kasboek{% endblock %}
+{% block content %}
+{% set sort_names = {
+  "nieuwste": "Nieuwste eerst", "oudste": "Oudste eerst",
+  "grootste_uitgave": "Grootste uitgave eerst", "grootste_inkomst": "Grootste inkomst eerst"} %}
+{% set chosen_labels = params.getlist("label") %}
+{% set excluded_labels = params.getlist("niet_label") %}
+{% set chosen_accounts = params.getlist("rekening") %}
+{% set chosen_types = params.getlist("soort") %}
+
+<h1>Transacties</h1>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if bulk_error %}<p class="notice notice-error" role="alert">{{ bulk_error }}</p>{% endif %}
+{% for error in errors %}<p class="notice notice-error" role="alert">{{ error }} (dit filter is genegeerd)</p>{% endfor %}
+
+<form method="get" action="/transacties" class="panel filters">
+  <div class="filter-row">
+    <label class="grow">Zoeken
+      <input type="search" name="q" value="{{ params.get('q', '') }}" placeholder="naam, omschrijving, mededelingen, rekening of bedrag">
+    </label>
+    <label>Van <input type="date" name="van" value="{{ params.get('van', '') }}"></label>
+    <label>Tot en met <input type="date" name="tot" value="{{ params.get('tot', '') }}"></label>
+    <label>Richting
+      <select name="richting">
+        <option value="">In en uit</option>
+        <option value="in" {% if params.get('richting') == 'in' %}selected{% endif %}>Alleen inkomsten</option>
+        <option value="uit" {% if params.get('richting') == 'uit' %}selected{% endif %}>Alleen uitgaven</option>
+      </select>
+    </label>
+    <label>Sorteren
+      <select name="sorteer">
+        {% for sort in sort_orders %}
+        <option value="{{ sort.value }}" {% if sort == order %}selected{% endif %}>{{ sort_names[sort.value] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+
+  <details {% if chosen_labels or excluded_labels or chosen_accounts or chosen_types or params.get('min') or params.get('max') or params.get('zonder_label') or params.get('zonder_overboekingen') %}open{% endif %}>
+    <summary>Meer filters</summary>
+    <div class="filter-row">
+      <label>Bedrag vanaf <input type="text" inputmode="decimal" name="min" value="{{ params.get('min', '') }}" placeholder="0,00" size="8"></label>
+      <label>Bedrag tot en met <input type="text" inputmode="decimal" name="max" value="{{ params.get('max', '') }}" placeholder="0,00" size="8"></label>
+      {% if accounts | length > 1 %}
+      <fieldset>
+        <legend>Rekening</legend>
+        {% for account in accounts %}
+        <label class="check"><input type="checkbox" name="rekening" value="{{ account.id }}" {% if account.id | string in chosen_accounts %}checked{% endif %}> {{ account.display_name }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+    </div>
+    <div class="filter-row">
+      <label>Met label
+        <select name="label" multiple size="5">
+          {% for item in labels %}
+          <option value="{{ item.label.id }}" {% if item.label.id | string in chosen_labels %}selected{% endif %}>{{ item.path }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <fieldset>
+        <legend>Bij meerdere labels</legend>
+        <label class="check"><input type="radio" name="labelmodus" value="een" {% if params.get('labelmodus') != 'alle' %}checked{% endif %}> minstens één</label>
+        <label class="check"><input type="radio" name="labelmodus" value="alle" {% if params.get('labelmodus') == 'alle' %}checked{% endif %}> allemaal</label>
+      </fieldset>
+      <label>Zonder label
+        <select name="niet_label" multiple size="5">
+          {% for item in labels %}
+          <option value="{{ item.label.id }}" {% if item.label.id | string in excluded_labels %}selected{% endif %}>{{ item.path }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if transaction_types %}
+      <label>Mutatiesoort
+        <select name="soort" multiple size="5">
+          {% for kind in transaction_types %}
+          <option value="{{ kind }}" {% if kind in chosen_types %}selected{% endif %}>{{ kind }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+    </div>
+    <div class="filter-row">
+      <label class="check"><input type="checkbox" name="zonder_label" value="1" {% if params.get('zonder_label') %}checked{% endif %}> Alleen transacties zonder enig label</label>
+      <label class="check"><input type="checkbox" name="zonder_overboekingen" value="1" {% if params.get('zonder_overboekingen') %}checked{% endif %}> Interne overboekingen verbergen</label>
+    </div>
+  </details>
+
+  <div class="actions">
+    <button type="submit">Zoeken</button>
+    <a href="/transacties">Filters wissen</a>
+  </div>
+</form>
+
+<section class="tiles">
+  <div class="tile"><span class="tile-label">Gevonden</span><span class="tile-value">{{ page.totals.count }}</span></div>
+  <div class="tile"><span class="tile-label">Inkomsten</span><span class="tile-value">{{ amount(page.totals.income_cents) }}</span></div>
+  <div class="tile"><span class="tile-label">Uitgaven</span><span class="tile-value">{{ amount(page.totals.expense_cents) }}</span></div>
+  <div class="tile"><span class="tile-label">Netto</span><span class="tile-value">{{ amount(page.totals.net_cents) }}</span></div>
+</section>
+{% if page.totals.transfer_count %}
+<p class="muted small">Inkomsten en uitgaven zijn zonder de {{ page.totals.transfer_count }} interne
+  {{ "overboeking" if page.totals.transfer_count == 1 else "overboekingen" }} tussen eigen rekeningen.</p>
+{% endif %}
+
+{% if page.totals.count == 0 %}
+<p class="muted">Geen transacties gevonden.</p>
+{% else %}
+<form method="post" action="/transacties/bulk">
+  <input type="hidden" name="filter_query" value="{{ filter_query }}">
+  <section class="panel bulk">
+    <h2>Labelen</h2>
+    <div class="filter-row">
+      <label class="grow">Label
+        <input type="text" name="label_name" list="label-options" placeholder="bestaand of nieuw label" autocomplete="off">
+      </label>
+      <fieldset>
+        <legend>Toepassen op</legend>
+        <label class="check"><input type="radio" name="scope" value="alle" checked> alle {{ page.totals.count }} resultaten</label>
+        <label class="check"><input type="radio" name="scope" value="geselecteerd"> alleen aangevinkte regels</label>
+      </fieldset>
+    </div>
+    <div class="actions">
+      <button type="submit" name="actie" value="toevoegen">Label toevoegen…</button>
+      <button type="submit" name="actie" value="verwijderen" class="button-secondary">Label verwijderen…</button>
+    </div>
+    {{ label_options(labels) }}
+  </section>
+
+  <div class="table-scroll">
+  <table class="transactions">
+    <thead>
+      <tr>
+        <th><span class="visually-hidden">Selecteren</span></th>
+        <th>Datum</th><th>Omschrijving</th><th>Rekening</th><th>Labels</th><th class="num">Bedrag</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for transaction in page.transactions %}
+      <tr class="{{ 'transfer' if transaction.is_internal_transfer }}">
+        <td><input type="checkbox" name="id" value="{{ transaction.id }}" aria-label="Selecteer transactie"></td>
+        <td class="nowrap">{{ transaction.booking_date | dutch_date }}</td>
+        <td>
+          <a href="/transacties/{{ transaction.id }}">{{ transaction.description or transaction.counterparty_name or "–" }}</a>
+          {% if transaction.is_internal_transfer %}<span class="badge">overboeking</span>{% endif %}
+          {% if transaction.transaction_type %}<div class="muted small">{{ transaction.transaction_type }}</div>{% endif %}
+        </td>
+        <td class="small">{{ transaction.account.display_name }}</td>
+        <td>{% for link in transaction.label_links %}{{ label_chip(link.label) }} {% endfor %}</td>
+        <td class="num nowrap">{{ amount(transaction.amount_cents) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</form>
+
+{% if page.page_count > 1 %}
+{% set base = "/transacties?" ~ filter_query ~ "&sorteer=" ~ order.value ~ "&pagina=" %}
+<nav class="pagination" aria-label="Pagina's">
+  {% if page.page > 1 %}<a href="{{ base }}{{ page.page - 1 }}">← Vorige</a>{% endif %}
+  <span>Pagina {{ page.page }} van {{ page.page_count }}</span>
+  {% if page.page < page.page_count %}<a href="{{ base }}{{ page.page + 1 }}">Volgende →</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

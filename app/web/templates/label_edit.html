@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import label_chip %}
+{% block title %}{{ current.label.name }} · Kasboek{% endblock %}
+{% block content %}
+{% set label = current.label %}
+<p><a href="/labels">← Alle labels</a></p>
+<h1>{{ label_chip(label, current.path) }}</h1>
+<p class="muted"><a href="/transacties?label={{ label.id }}">{{ current.transaction_count }} transacties</a> met dit label.</p>
+
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>Bewerken</h2>
+  <form method="post" action="/labels/{{ label.id }}" class="filter-row">
+    <label class="grow">Naam <input type="text" name="name" value="{{ label.name }}" maxlength="60" required></label>
+    <label>Kleur <input type="color" name="color" value="{{ label.color }}"></label>
+    <label>Valt onder
+      <select name="parent_id">
+        <option value="">— (hoofdlabel)</option>
+        {% for item in others %}<option value="{{ item.label.id }}" {% if item.label.id == label.parent_id %}selected{% endif %}>{{ item.path }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="grow">Omschrijving <input type="text" name="description" value="{{ label.description or '' }}"></label>
+    <div class="actions"><button type="submit">Opslaan</button></div>
+  </form>
+</section>
+
+{% if others %}
+<section class="panel">
+  <h2>Samenvoegen</h2>
+  <p class="muted">Alle transacties met <strong>{{ label.name }}</strong> krijgen het gekozen label; daarna wordt {{ label.name }} verwijderd. Sublabels verhuizen mee.</p>
+  <form method="post" action="/labels/{{ label.id }}/samenvoegen" class="upload-form"
+        onsubmit="return confirm('{{ label.name }} samenvoegen? Dit kan niet ongedaan worden gemaakt.');">
+    <select name="target_id" aria-label="Samenvoegen met">
+      {% for item in others %}<option value="{{ item.label.id }}">{{ item.path }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="button-secondary">Samenvoegen</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Verwijderen</h2>
+  <p class="muted">De transacties blijven bestaan; alleen het label verdwijnt. Sublabels worden hoofdlabels.</p>
+  <form method="post" action="/labels/{{ label.id }}/verwijderen"
+        onsubmit="return confirm('Label {{ label.name }} verwijderen van {{ current.transaction_count }} transacties?');">
+    <button type="submit" class="button-danger">Label verwijderen</button>
+  </form>
+</section>
+{% endblock %}

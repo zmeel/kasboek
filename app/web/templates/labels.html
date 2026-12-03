@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount, label_chip %}
+{% block title %}Labels · Kasboek{% endblock %}
+{% block content %}
+<h1>Labels</h1>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>Nieuw label</h2>
+  <form method="post" action="/labels" class="filter-row">
+    <label class="grow">Naam <input type="text" name="name" value="{{ data.name }}" maxlength="60" required></label>
+    <label>Kleur <input type="color" name="color" value="{{ data.color }}"></label>
+    <label>Valt onder
+      <select name="parent_id">
+        <option value="">— (hoofdlabel)</option>
+        {% for item in labels %}<option value="{{ item.label.id }}" {% if item.label.id == data.parent_id %}selected{% endif %}>{{ item.path }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="grow">Omschrijving <input type="text" name="description" value="{{ data.description or '' }}"></label>
+    <div class="actions"><button type="submit">Aanmaken</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Alle labels</h2>
+  {% if labels %}
+  <p class="muted small">Een transactie kan meerdere labels hebben; de totalen van verschillende labels kunnen dus overlappen.</p>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Label</th><th class="num">Transacties</th><th class="num">Netto totaal</th><th></th></tr></thead>
+    <tbody>
+      {% for item in labels %}
+      <tr>
+        <td>{{ label_chip(item.label, item.path) }}{% if item.label.parent_id %} <span class="muted small">{{ item.path }}</span>{% endif %}
+          {% if item.label.description %}<div class="muted small">{{ item.label.description }}</div>{% endif %}</td>
+        <td class="num"><a href="/transacties?label={{ item.label.id }}">{{ item.transaction_count }}</a></td>
+        <td class="num">{{ amount(item.total_cents) }}</td>
+        <td><a href="/labels/{{ item.label.id }}">Bewerken</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nog geen labels. Maak er hierboven een aan, of label direct vanuit Transacties.</p>
+  {% endif %}
+</section>
+{% endblock %}

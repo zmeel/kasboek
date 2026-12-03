@@ -400,6 +400,10 @@ Eén functie per filteronderdeel (houdt functies onder 20 regels).
 Zoeken gebeurt met `LIKE` (ruim voldoende voor tienduizenden regels). FTS5 is een
 mogelijke latere optimalisatie, niet nu.
 
+Zoektekst: ieder woord moet ergens voorkomen (naam, omschrijving, mededelingen of
+tegenrekening), in willekeurige volgorde. Een woord dat op een bedrag lijkt (`51,48`) vindt
+ook transacties met precies dat bedrag. `%` en `_` worden letterlijk gezocht.
+
 ### 5.2 Labels
 
 - CRUD op labels: naam, kleur, optionele bovenliggende label, omschrijving.
@@ -410,7 +414,8 @@ mogelijke latere optimalisatie, niet nu.
 ### 5.3 Bulk-labelen (kernfunctie)
 
 1. Gebruiker zoekt met filters → resultaatlijst (gepagineerd, 50 per pagina) met het
-   **totaal aantal treffers en de som van de bedragen**.
+   **totaal aantal treffers, de inkomsten, uitgaven en het netto bedrag**. Interne
+   overboekingen tellen mee in het aantal, maar niet in inkomsten en uitgaven (§6.1).
 2. Knop **"Label toevoegen aan alle N resultaten"** (dus alle pagina's, niet alleen de
    zichtbare) en **"Label verwijderen van alle N resultaten"**.
 3. Bevestigingsscherm toont N en het label.

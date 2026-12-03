@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount %}
+{% block title %}Transactie · Kasboek{% endblock %}
+{% block content %}
+<p><a href="/transacties" onclick="if (history.length > 1) { history.back(); return false; }">← Terug</a></p>
+<h1>{{ transaction.description or transaction.counterparty_name or "Transactie" }}</h1>
+
+<section class="panel">
+  <dl class="facts">
+    <dt>Datum</dt><dd>{{ transaction.booking_date | dutch_date }}</dd>
+    <dt>Bedrag</dt><dd>{{ amount(transaction.amount_cents) }}</dd>
+    <dt>Rekening</dt><dd>{{ transaction.account.display_name }}</dd>
+    {% if transaction.counterparty_name %}<dt>Tegenpartij</dt><dd>{{ transaction.counterparty_name }}</dd>{% endif %}
+    {% if transaction.counterparty_account %}<dt>Tegenrekening</dt><dd>{{ transaction.counterparty_account }}</dd>{% endif %}
+    {% if transaction.transaction_type %}<dt>Mutatiesoort</dt><dd>{{ transaction.transaction_type }}{% if transaction.transaction_code %} ({{ transaction.transaction_code }}){% endif %}</dd>{% endif %}
+    {% if transaction.balance_after_cents is not none %}<dt>Saldo na mutatie</dt><dd>{{ transaction.balance_after_cents | euro }}</dd>{% endif %}
+    {% if transaction.notes %}<dt>Mededelingen</dt><dd>{{ transaction.notes }}</dd>{% endif %}
+    {% if transaction.bank_tag %}<dt>Tag (bank)</dt><dd>{{ transaction.bank_tag }}</dd>{% endif %}
+  </dl>
+</section>
+
+<section class="panel">
+  <h2>Labels</h2>
+  {% include "_transaction_labels.html" %}
+</section>
+
+<section class="panel">
+  <h2>Interne overboeking</h2>
+  <p>
+    {% if transaction.is_internal_transfer %}
+      Deze transactie is een overboeking tussen eigen rekeningen en telt niet mee als inkomsten of uitgaven.
+    {% else %}
+      Deze transactie telt mee als {{ "inkomsten" if transaction.amount_cents > 0 else "uitgaven" }}.
+    {% endif %}
+    {% if transaction.is_internal_transfer_manual %}<span class="muted">(handmatig ingesteld)</span>{% endif %}
+  </p>
+  <form method="post" action="/transacties/{{ transaction.id }}/overboeking">
+    <input type="hidden" name="is_internal" value="{{ 'false' if transaction.is_internal_transfer else 'true' }}">
+    <button type="submit" class="button-secondary">
+      {{ "Geen interne overboeking" if transaction.is_internal_transfer else "Markeren als interne overboeking" }}
+    </button>
+  </form>
+</section>
+
+<details class="panel">
+  <summary>Originele regel uit het bankbestand</summary>
+  <dl class="facts">
+    {% for column, value in raw.items() %}<dt>{{ column }}</dt><dd><code>{{ value }}</code></dd>{% endfor %}
+  </dl>
+</details>
+{% endblock %}

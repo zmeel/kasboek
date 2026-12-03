@@ -62,6 +62,11 @@ class Account(Base):
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
 
+    @property
+    def display_name(self) -> str:
+        """The name the user knows the account by, or else its number."""
+        return self.name or self.account_number
+
 
 class ImportBatch(Base):
     """One imported file. Importing the same file twice is refused via its hash."""
