@@ -29,9 +29,9 @@ def format_amount(cents: int) -> str:
     """Format integer cents in Dutch notation, for example "€ 1.234,56" or "-€ 23,45"."""
     sign = "-" if cents < 0 else ""
     euros, remainder = divmod(abs(cents), CENTS_PER_EURO)
-    return f"{sign}€ {_group_thousands(euros)},{remainder:02d}"
+    return f"{sign}€ {group_thousands(euros)},{remainder:02d}"
 
 
-def _group_thousands(number: int) -> str:
+def group_thousands(number: int) -> str:
     """Group a whole number per thousand with dots, for example 1234567 -> "1.234.567"."""
     return f"{number:,}".replace(",", ".")

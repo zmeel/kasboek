@@ -1,17 +1,248 @@
 {% extends "base.html" %}
+{% from "_macros.html" import amount, label_chip %}
+{% block title %}Overzicht · Kasboek{% endblock %}
+{% block scripts %}
+{% if dashboard %}
+<script src="{{ url_for('static', path='chart.umd.min.js') }}" defer></script>
+<script src="{{ url_for('static', path='charts.js') }}" defer></script>
+{% endif %}
+{% endblock %}
+
+{% macro delta(change, up_is_good=True) -%}
+{% if change == 0 %}
+<span class="delta">gelijk aan vorige periode</span>
+{%- else %}
+{% set good = (change > 0) == up_is_good %}
+<span class="delta {{ 'delta-good' if good else 'delta-bad' }}">{{ "▲" if change > 0 else "▼" }} {{ caller(change | abs) }} t.o.v. vorige periode</span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro euro_delta(change, up_is_good=True) -%}
+{% call(value) delta(change, up_is_good) %}{{ value | euro }}{% endcall %}
+{%- endmacro %}
+
 {% block content %}
 <h1>Overzicht</h1>
-<section class="tiles">
+
+{% if not dashboard %}
+<p class="muted">Er zijn nog geen transacties. <a href="/importeren">Importeer een bankbestand</a> om te beginnen.</p>
+{% else %}
+{% set period = dashboard.period %}
+{% set previous = period.previous() %}
+{% set current = dashboard.current %}
+{% set before = dashboard.previous %}
+
+{% if error %}<p class="notice notice-error" role="alert">{{ error }} Je ziet nu de laatste 12 maanden.</p>{% endif %}
+
+<section class="panel period-picker" aria-label="Periode">
+  <nav class="period-nav">
+    {% for choice, name in period_names.items() if choice != custom_choice %}
+    <a href="/?periode={{ choice.value }}" {% if choice == period.choice %}aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" action="/" class="filter-row">
+    <input type="hidden" name="periode" value="{{ custom_choice.value }}">
+    <label>Van <input type="date" name="van" value="{{ period.start.isoformat() }}" required></label>
+    <label>Tot en met <input type="date" name="tot" value="{{ period.end.isoformat() }}" required></label>
+    <button type="submit" class="button-secondary {% if period.choice == custom_choice %}is-active{% endif %}">Eigen periode</button>
+  </form>
+  <p class="muted small">
+    {{ period.start | dutch_date }} t/m {{ period.end | dutch_date }},
+    vergeleken met {{ previous.start | dutch_date }} t/m {{ previous.end | dutch_date }}.
+    Interne overboekingen tellen niet mee.
+  </p>
+</section>
+
+<section class="tiles tiles-wide" aria-label="Kerncijfers">
   <div class="tile">
-    <span class="tile-label">Rekeningen</span>
-    <span class="tile-value">{{ account_count }}</span>
+    <span class="tile-label">Inkomsten</span>
+    <span class="tile-value">{{ current.income_cents | euro }}</span>
+    {{ euro_delta(current.income_cents - before.income_cents) }}
   </div>
   <div class="tile">
-    <span class="tile-label">Transacties</span>
-    <span class="tile-value">{{ transaction_count }}</span>
+    <span class="tile-label">Uitgaven</span>
+    <span class="tile-value">{{ current.expense_cents | euro }}</span>
+    {{ euro_delta(current.expense_cents - before.expense_cents, up_is_good=False) }}
+  </div>
+  <div class="tile">
+    <span class="tile-label">Netto</span>
+    <span class="tile-value">{{ amount(current.net_cents) }}</span>
+    {{ euro_delta(current.net_cents - before.net_cents) }}
+  </div>
+  <div class="tile">
+    <span class="tile-label">Spaarquote</span>
+    <span class="tile-value">{{ current.savings_rate | percent if current.savings_rate is not none else "–" }}</span>
+    {% if current.savings_rate is not none and before.savings_rate is not none %}
+    {% call(value) delta(current.savings_rate - before.savings_rate) %}{{ value | decimal }} procentpunt{% endcall %}
+    {% else %}
+    <span class="delta">netto als deel van de inkomsten</span>
+    {% endif %}
+  </div>
+  <div class="tile">
+    <span class="tile-label">Vermogen op {{ dashboard.wealth.day | dutch_date }}</span>
+    <span class="tile-value">{{ amount(dashboard.wealth.total_cents) }}</span>
+    {{ euro_delta(dashboard.wealth.total_cents - dashboard.previous_wealth.total_cents) }}
   </div>
 </section>
-{% if transaction_count == 0 %}
-<p class="muted">Er zijn nog geen transacties. Importeren van bankbestanden volgt in fase 2.</p>
+{% if dashboard.wealth.accounts_without_balance %}
+<p class="muted small">
+  Vermogen is de som van de bekende saldi. {{ dashboard.wealth.accounts_without_balance }}
+  {{ "rekening heeft" if dashboard.wealth.accounts_without_balance == 1 else "rekeningen hebben" }}
+  op die datum geen bekend saldo (bijvoorbeeld rekeningen zonder import) en
+  {{ "telt" if dashboard.wealth.accounts_without_balance == 1 else "tellen" }} niet mee.
+</p>
+{% endif %}
+
+{% if dashboard.unlabeled_count %}
+<p class="notice">
+  <strong>{{ dashboard.unlabeled_count | thousands }}</strong>
+  {{ "transactie" if dashboard.unlabeled_count == 1 else "transacties" }} in deze periode
+  {{ "heeft" if dashboard.unlabeled_count == 1 else "hebben" }} nog geen label.
+  <a href="/transacties?{{ period_query }}&amp;zonder_label=1">Bekijken en labelen</a>
+</p>
+{% endif %}
+
+<section class="panel">
+  <h2>Inkomsten en uitgaven per maand</h2>
+  <p class="muted small">Klik op een maand om de transacties te zien.</p>
+  <div class="chart-box">
+    <canvas id="monthly-chart" role="img" aria-label="Staafgrafiek van inkomsten en uitgaven per maand, met netto als lijn. De tabel eronder bevat dezelfde cijfers."></canvas>
+  </div>
+  <script type="application/json" id="monthly-data">{{ monthly_chart | tojson }}</script>
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Maand</th><th class="num">Inkomsten</th><th class="num">Uitgaven</th><th class="num">Netto</th></tr></thead>
+      <tbody>
+        {% for item in dashboard.months %}
+        <tr>
+          <td><a href="{{ monthly_chart.links[loop.index0] }}">{{ item.month | month }}</a></td>
+          <td class="num">{{ item.income_cents | euro }}</td>
+          <td class="num">{{ item.expense_cents | euro }}</td>
+          <td class="num">{{ amount(item.net_cents) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>
+
+<section class="panel">
+  <h2>Vermogensverloop</h2>
+  {% if dashboard.wealth_series.lines %}
+  <p class="muted small">Saldo aan het eind van iedere maand. Een rekening telt mee vanaf de eerste geïmporteerde transactie.</p>
+  <div class="chart-box">
+    <canvas id="wealth-chart" role="img" aria-label="Lijngrafiek van het saldo per rekening en in totaal aan het eind van iedere maand. De tabel eronder bevat dezelfde cijfers."></canvas>
+  </div>
+  <script type="application/json" id="wealth-data">{{ wealth_chart | tojson }}</script>
+  <details>
+    <summary>Tabel</summary>
+    <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Maand</th>{% for line in wealth_chart.lines %}<th class="num">{{ line.name }}</th>{% endfor %}<th class="num">Totaal</th></tr>
+      </thead>
+      <tbody>
+        {% for label in wealth_chart.labels %}
+        {% set index = loop.index0 %}
+        <tr>
+          <td>{{ label }}</td>
+          {% for line in wealth_chart.lines %}
+          <td class="num nowrap">{{ line["values"][index] | euro if line["values"][index] is not none else "–" }}</td>
+          {% endfor %}
+          <td class="num nowrap">{{ wealth_chart.total[index] | euro if wealth_chart.total[index] is not none else "–" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% else %}
+  <p class="muted">Geen saldi bekend in deze periode.</p>
+  {% endif %}
+</section>
+
+<div class="columns">
+  <section class="panel">
+    <h2>Top 10 uitgavenlabels</h2>
+    {% if dashboard.top_labels %}
+    {% set largest = dashboard.top_labels[0].expense_cents %}
+    <table class="ranking">
+      <thead><tr><th>Label</th><th class="num">Aantal</th><th class="num">Uitgaven (netto)</th></tr></thead>
+      <tbody>
+        {% for item in dashboard.top_labels %}
+        <tr>
+          <td>
+            <a href="/transacties?{{ period_query }}&amp;label={{ item.label.id }}">{{ label_chip(item.label) }}</a>
+            <span class="share-bar" style="--share: {{ (item.expense_cents * 100 / largest) | round(1) }}%"></span>
+          </td>
+          <td class="num">{{ item.count | thousands }}</td>
+          <td class="num nowrap">{{ item.expense_cents | euro }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if dashboard.label_overlap %}
+    <p class="muted small">
+      {{ dashboard.label_overlap | thousands }}
+      {{ "transactie valt" if dashboard.label_overlap == 1 else "transacties vallen" }}
+      onder meerdere van deze labels; de totalen overlappen en zijn niet op te tellen.
+    </p>
+    {% endif %}
+    {% else %}
+    <p class="muted">Nog geen gelabelde uitgaven in deze periode. <a href="/transacties?{{ period_query }}">Transacties labelen</a></p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Top 10 tegenpartijen</h2>
+    {% if dashboard.top_counterparties %}
+    {% set largest = dashboard.top_counterparties[0].expense_cents %}
+    <table class="ranking">
+      <thead><tr><th>Tegenpartij</th><th class="num">Aantal</th><th class="num">Uitgaven (netto)</th></tr></thead>
+      <tbody>
+        {% for item in dashboard.top_counterparties %}
+        <tr>
+          <td>
+            <a href="/transacties?{{ period_query }}&amp;q={{ item.name | urlencode }}">{{ item.name }}</a>
+            <span class="share-bar" style="--share: {{ (item.expense_cents * 100 / largest) | round(1) }}%"></span>
+          </td>
+          <td class="num">{{ item.count | thousands }}</td>
+          <td class="num nowrap">{{ item.expense_cents | euro }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Geen uitgaven in deze periode.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Rekeningen</h2>
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Rekening</th><th>Soort</th><th class="num">Saldo</th><th>Laatste transactie</th><th>Laatste import</th></tr>
+    </thead>
+    <tbody>
+      {% for row in dashboard.accounts %}
+      {% set item = row.overview %}
+      <tr>
+        <td>{{ item.account.display_name }}<div class="muted small">{{ item.account.account_number }} · {{ item.account.institution }}</div></td>
+        <td>{{ account_types.get(item.account.account_type, item.account.account_type) }}</td>
+        <td class="num nowrap">{{ amount(item.balance_cents) if item.balance_cents is not none else "onbekend" }}</td>
+        <td class="nowrap">{{ item.last_date | dutch_date if item.last_date else "–" }}</td>
+        <td class="nowrap">{{ row.last_import | dutch_date if row.last_import else ("zonder import" if item.account.is_manual else "–") }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Saldo na de laatste geïmporteerde transactie. <a href="/rekeningen">Rekeningen beheren</a></p>
+</section>
 {% endif %}
 {% endblock %}

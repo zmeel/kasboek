@@ -475,6 +475,27 @@ label verschijnen als **"Zonder label"**.
 - Top 10 uitgavenlabels en top 10 tegenpartijen in de periode.
 - Teller "N transacties zonder label" met link naar de gefilterde lijst.
 
+Uitwerking (fase 4):
+- Standaardperiode: laatste 12 maanden (huidige maand plus de 11 ervoor). "Deze maand" en
+  "dit jaar" lopen tot en met vandaag.
+- Vorige periode: presets schuiven hele maanden terug (deze maand t/m de 3e ↔ vorige maand
+  t/m de 3e; vorig jaar ↔ het jaar daarvoor); een eigen bereik schuift zijn eigen aantal
+  dagen terug. Ongeldig eigen bereik → melding + standaardperiode.
+- Spaarquote = netto / inkomsten × 100, één decimaal; verschil in procentpunten.
+- Vermogen = som van de bekende saldi op de einddatum (of vandaag). Een rekening telt mee
+  vanaf haar eerste geïmporteerde transactie; rekeningen zonder bekend saldo (bijv.
+  handmatig toegevoegd) worden genoemd en tellen niet mee.
+- Vermogensverloop: saldo aan het eind van iedere maand (laatste maand: einde periode),
+  maanden zonder transacties houden het vorige saldo. Meer dan 7 rekeningen → de kleinste
+  worden samengevoegd tot "Overige rekeningen" (de palet heeft 7 kleuren).
+- Top 10 labels en tegenpartijen: **netto** uitgaven (som < 0), interne overboekingen niet
+  meegeteld; bij labels een melding als transacties onder meerdere getoonde labels vallen.
+- Grafiekkleuren: vaste, op kleurenblindheid gevalideerde reeks (`--series-1..7` in
+  `app.css`, eigen waarden voor donker thema). Inkomsten = reeks 1 (blauw), uitgaven =
+  reeks 2 (oranje), netto/totaal = tekstkleur. Geen rood/groen-paar in grafieken.
+- Iedere grafiek heeft een uitklapbare tabel met dezelfde cijfers; een klik op een maand
+  opent de transactielijst van die maand.
+
 ### 6.3 Statistiekenpagina
 
 Alle statistieken accepteren dezelfde `TransactionFilter` + periode, zodat je bv. statistiek

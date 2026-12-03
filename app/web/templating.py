@@ -1,14 +1,29 @@
 """Shared Jinja2 template setup, including Dutch formatting filters."""
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
-from app.money import format_amount
+from app.money import format_amount, group_thousands
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 DUTCH_DATE_FORMAT = "%d-%m-%Y"
+MONTH_ABBREVIATIONS = (
+    "jan",
+    "feb",
+    "mrt",
+    "apr",
+    "mei",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "okt",
+    "nov",
+    "dec",
+)
 
 
 def format_date(value: date) -> str:
@@ -16,11 +31,35 @@ def format_date(value: date) -> str:
     return value.strftime(DUTCH_DATE_FORMAT)
 
 
+def format_month(value: date) -> str:
+    """Short Dutch month and year, for example "jan 2026"."""
+    return f"{MONTH_ABBREVIATIONS[value.month - 1]} {value.year}"
+
+
+def format_count(value: int) -> str:
+    """A whole number grouped per thousand, for example "17.743"."""
+    return group_thousands(value)
+
+
+def format_decimal(value: Decimal) -> str:
+    """A number with one decimal and a Dutch comma, for example "12,5"."""
+    return f"{value:.1f}".replace(".", ",")
+
+
+def format_percent(value: Decimal) -> str:
+    """A percentage with one decimal, for example "12,5%"."""
+    return f"{format_decimal(value)}%"
+
+
 def create_templates() -> Jinja2Templates:
-    """Templates with the money and date filters registered."""
+    """Templates with the money, number and date filters registered."""
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.filters["euro"] = format_amount
     templates.env.filters["dutch_date"] = format_date
+    templates.env.filters["month"] = format_month
+    templates.env.filters["thousands"] = format_count
+    templates.env.filters["decimal"] = format_decimal
+    templates.env.filters["percent"] = format_percent
     return templates
 
 
