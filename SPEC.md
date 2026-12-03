@@ -279,6 +279,11 @@ Voorbeeld (echte export, geanonimiseerd):
 Datum,Tijd,Valutadatum,Product,ISIN,Omschrijving,FX,Mutatie,,Saldo,,Order Id
 ```
 
+Of in het Engels (taal van de website): `Date,Time,Value date,Product,ISIN,Description,FX,
+Change,,Balance,,Order Id`; de importer leest dan met de Nederlandse namen. Omschrijvingen
+volgen de taal van de rekening; beide talen worden herkend (bijv. `Buy`/`Sell`,
+`Deposit`/`Withdrawal`, `Dividend Tax`, `FX Credit/Debit`, `fees`/`costs`).
+
 `Mutatie` en `Saldo` bevatten de valuta; het bedrag staat in de naamloze kolom erna.
 Herkenning op de eerste elf kolommen (`Order Id` mag variëren). Eén rekening per bestand:
 `account_number = "DEGIRO"`, instelling DEGIRO, soort `investment`.
@@ -308,7 +313,8 @@ Herkenning op de eerste elf kolommen (`Order Id` mag variëren). Eén rekening p
 
 ### 3.9 DEGIRO portefeuille
 
-`Product,Symbool/ISIN,Aantal,Slotkoers,Lokale waarde,,Waarde in EUR`. Alleen de som van
+`Product,Symbool/ISIN,Aantal,Slotkoers,Lokale waarde,,Waarde in EUR` (Engels:
+`Product,Symbol/ISIN,Quantity,Closing,Local value,,Value in EUR`). Alleen de som van
 `Waarde in EUR` wordt gebruikt: regels met symbool/ISIN zijn posities, zonder is geld.
 Wordt een waardering (§4.4) op een datum die de gebruiker kiest.
 

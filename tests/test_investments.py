@@ -111,6 +111,11 @@ def test_portfolio_export_totals() -> None:
     )
 
 
+def test_portfolio_export_with_english_header() -> None:
+    snapshot = read_portfolio(fixture_bytes("degiro_portfolio_english_header.csv"))
+    assert (snapshot.positions_cents, snapshot.cash_cents) == (PORTFOLIO_POSITIONS, CASH)
+
+
 def test_other_files_are_no_portfolio() -> None:
     with pytest.raises(ValueError, match="geen DEGIRO portefeuille"):
         read_portfolio(fixture_bytes("degiro_account.csv"))

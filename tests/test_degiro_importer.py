@@ -36,6 +36,15 @@ def test_header_is_detected() -> None:
     ]
 
 
+def test_english_header_gives_the_same_transactions() -> None:
+    english = parse_file("Account.csv", fixture_bytes("degiro_account_english_header.csv"))
+    dutch = parsed()
+    assert isinstance(english.importer, DegiroAccountImporter)
+    assert [row.fingerprint for row in english.rows] == [row.fingerprint for row in dutch.rows]
+    assert (english.skipped, len(english.errors)) == (3, 1)
+    assert english.rows[0].transaction.raw["Description"] == "Terugstorting"
+
+
 def test_header_without_order_id_is_detected() -> None:
     header = read_csv(fixture_bytes("degiro_account.csv")).header
     assert IMPORTER.matches(header[:11])
@@ -149,6 +158,13 @@ def test_buying_abroad_converts_in_the_same_moment() -> None:
         ("DEGIRO Aansluitingskosten 2026", "Kosten", False),
         ("Valuta Creditering", "Valutawissel", True),
         ("Iets nieuws", "Overig", False),
+        ("Buy 3 Example ETF@12,5 EUR", BUY_TYPE, True),
+        ("Sell 3 Example ETF@12,5 EUR", "Verkoop effecten", True),
+        ("iDEAL Deposit", "Storting", True),
+        ("Withdrawal", "Opname", True),
+        ("Dividend Tax", "Dividendbelasting", False),
+        ("FX Debit", "Valutawissel", True),
+        ("DEGIRO Transaction and/or third party fees", "Kosten", False),
     ],
 )
 def test_classify(description: str, transaction_type: str, is_internal: bool) -> None:

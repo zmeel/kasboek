@@ -55,7 +55,8 @@ def moments(rows: list[NumberedTransaction]) -> list[list[NumberedTransaction]]:
 
 def moment_key(row: NumberedTransaction) -> tuple[str, str]:
     """Date and time of a row, sortable."""
-    return row.transaction.booking_date.isoformat(), row.transaction.raw.get("Tijd", "")
+    raw = row.transaction.raw
+    return row.transaction.booking_date.isoformat(), raw.get("Tijd") or raw.get("Time", "")
 
 
 def is_foreign(row: NumberedTransaction) -> bool:

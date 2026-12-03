@@ -19,7 +19,7 @@
 
 <section class="panel">
   <h2>Bestand uploaden</h2>
-  <p class="muted">CSV-export van een ING betaal- of spaarrekening, maximaal {{ max_upload_mb }} MB.
+  <p class="muted">CSV-export van een ING betaal- of spaarrekening of een DEGIRO rekeningoverzicht, maximaal {{ max_upload_mb }} MB.
     Je ziet eerst wat er geïmporteerd wordt.</p>
   <form method="post" action="/importeren" enctype="multipart/form-data" class="upload-form">
     <input type="file" name="file" accept=".csv,text/csv" required>

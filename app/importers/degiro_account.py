@@ -18,8 +18,10 @@ from app.importers.base import (
 from app.importers.degiro_currency import EURO, EXCHANGE_TYPE, convert_to_euro
 from app.importers.fields import clean_text, parse_date, parse_optional_amount
 
-# The two unnamed columns hold the amount after the currency of "Mutatie" and "Saldo";
-# csv_reading.column_names names them "Mutatie (vervolg)" and "Saldo (vervolg)".
+# DEGIRO writes the header in the language of the website, the descriptions in the
+# language of the account. The two unnamed columns hold the amount after the currency of
+# "Mutatie"/"Change" and "Saldo"/"Balance"; csv_reading.column_names names them
+# "<name> (vervolg)". Rows are read with the Dutch names (ENGLISH_TO_DUTCH).
 COLUMNS_START = [
     "Datum",
     "Tijd",
@@ -33,6 +35,30 @@ COLUMNS_START = [
     "Saldo",
     "",
 ]
+ENGLISH_TO_DUTCH = {
+    "Date": "Datum",
+    "Time": "Tijd",
+    "Value date": "Valutadatum",
+    "Description": "Omschrijving",
+    "Change": "Mutatie",
+    "Change (vervolg)": "Mutatie (vervolg)",
+    "Balance": "Saldo",
+    "Balance (vervolg)": "Saldo (vervolg)",
+}
+ENGLISH_COLUMNS_START = [
+    "Date",
+    "Time",
+    "Value date",
+    "Product",
+    "ISIN",
+    "Description",
+    "FX",
+    "Change",
+    "",
+    "Balance",
+    "",
+]
+Row = dict[str, str]
 AMOUNT = "Mutatie (vervolg)"
 BALANCE = "Saldo (vervolg)"
 ACCOUNT_NUMBER = "DEGIRO"
@@ -50,18 +76,38 @@ class Kind:
     is_internal: bool
 
 
-# Checked in this order against the lowercased description; the first match wins.
+EXCHANGE = Kind(EXCHANGE_TYPE, is_internal=True)
+WITHDRAWAL = Kind("Opname", is_internal=True)
+DEPOSIT = Kind("Storting", is_internal=True)
+DIVIDEND_TAX = Kind("Dividendbelasting", is_internal=False)
+DIVIDEND = Kind("Dividend", is_internal=False)
+INTEREST = Kind("Rente", is_internal=False)
+COSTS = Kind("Kosten", is_internal=False)
+
+# Checked in this order against the lowercased description (Dutch or English accounts);
+# the first match wins.
 KINDS_BY_TEXT: tuple[tuple[str, Kind], ...] = (
-    ("valuta creditering", Kind(EXCHANGE_TYPE, is_internal=True)),
-    ("valuta debitering", Kind(EXCHANGE_TYPE, is_internal=True)),
-    ("terugstorting", Kind("Opname", is_internal=True)),
-    ("storting", Kind("Storting", is_internal=True)),
-    ("dividendbelasting", Kind("Dividendbelasting", is_internal=False)),
-    ("dividend", Kind("Dividend", is_internal=False)),
-    ("interest", Kind("Rente", is_internal=False)),
-    ("rente", Kind("Rente", is_internal=False)),
-    ("kosten", Kind("Kosten", is_internal=False)),
+    ("valuta creditering", EXCHANGE),
+    ("valuta debitering", EXCHANGE),
+    ("fx credit", EXCHANGE),
+    ("fx debit", EXCHANGE),
+    ("currency credit", EXCHANGE),
+    ("currency debit", EXCHANGE),
+    ("terugstorting", WITHDRAWAL),
+    ("withdrawal", WITHDRAWAL),
+    ("storting", DEPOSIT),
+    ("deposit", DEPOSIT),
+    ("dividendbelasting", DIVIDEND_TAX),
+    ("dividend tax", DIVIDEND_TAX),
+    ("dividend", DIVIDEND),
+    ("interest", INTEREST),
+    ("rente", INTEREST),
+    ("kosten", COSTS),
+    ("costs", COSTS),
+    ("fee", COSTS),
 )
+BUY_PREFIXES = ("koop ", "buy ")
+SELL_PREFIXES = ("verkoop ", "sell ")
 BUY = Kind(BUY_TYPE, is_internal=True)
 SELL = Kind(SELL_TYPE, is_internal=True)
 OTHER = Kind("Overig", is_internal=False)
@@ -76,16 +122,18 @@ class DegiroAccountImporter:
     account_type = "investment"
 
     def matches(self, header: list[str]) -> bool:
-        """True for the Dutch DEGIRO rekeningoverzicht (the "Order Id" column may vary)."""
-        return header[: len(COLUMNS_START)] == COLUMNS_START
+        """True for the Dutch or English rekeningoverzicht (the "Order Id" column may vary)."""
+        start = header[: len(COLUMNS_START)]
+        return start in (COLUMNS_START, ENGLISH_COLUMNS_START)
 
     def parse_row(self, row: dict[str, str]) -> NormalizedTransaction | None:
         """Convert one row, or None for rows without a booking (empty, zero or sweep)."""
-        description = clean_text(row["Omschrijving"]) or ""
-        amount = parse_optional_amount(row[AMOUNT])
+        columns = with_dutch_names(row)
+        description = clean_text(columns["Omschrijving"]) or ""
+        amount = parse_optional_amount(columns[AMOUNT])
         if amount is None or amount == 0 or is_skipped(description):
             return None
-        return booking(row, description, amount)
+        return booking(columns, description, amount, raw=dict(row))
 
     def finish(
         self, rows: list[NumberedTransaction]
@@ -94,8 +142,13 @@ class DegiroAccountImporter:
         return convert_to_euro(rows)
 
 
-def booking(row: dict[str, str], description: str, amount: int) -> NormalizedTransaction:
-    """The transaction of a row that holds a real money movement."""
+def with_dutch_names(row: dict[str, str]) -> dict[str, str]:
+    """The row with Dutch column names, whatever the language of the header."""
+    return {ENGLISH_TO_DUTCH.get(name, name): value for name, value in row.items()}
+
+
+def booking(row: Row, description: str, amount: int, raw: Row) -> NormalizedTransaction:
+    """The transaction of a row (with Dutch column names) that holds a money movement."""
     kind = classify(description)
     currency = require_currency(row["Mutatie"])
     return NormalizedTransaction(
@@ -112,7 +165,7 @@ def booking(row: dict[str, str], description: str, amount: int) -> NormalizedTra
         transaction_type=kind.transaction_type,
         balance_after_cents=euro_balance(row, currency),
         bank_tag=None,
-        raw=dict(row),
+        raw=raw,
         is_internal_transfer=kind.is_internal,
     )
 
@@ -126,9 +179,9 @@ def is_skipped(description: str) -> bool:
 def classify(description: str) -> Kind:
     """The kind of booking, judged by the description."""
     lowered = description.lower()
-    if lowered.startswith("koop "):
+    if lowered.startswith(BUY_PREFIXES):
         return BUY
-    if lowered.startswith("verkoop "):
+    if lowered.startswith(SELL_PREFIXES):
         return SELL
     for text, kind in KINDS_BY_TEXT:
         if text in lowered:
