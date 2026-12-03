@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Overzicht</h1>
+<section class="tiles">
+  <div class="tile">
+    <span class="tile-label">Rekeningen</span>
+    <span class="tile-value">{{ account_count }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Transacties</span>
+    <span class="tile-value">{{ transaction_count }}</span>
+  </div>
+</section>
+{% if transaction_count == 0 %}
+<p class="muted">Er zijn nog geen transacties. Importeren van bankbestanden volgt in fase 2.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+services:
+  kasboek:
+    build: .
+    image: kasboek:latest
+    container_name: kasboek
+    ports:
+      # Only reachable from this computer.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      KASBOEK_DB_PATH: /data/kasboek.db
+      KASBOEK_MAX_UPLOAD_MB: "10"
+      KASBOEK_LOG_LEVEL: info
+    restart: unless-stopped

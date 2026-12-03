@@ -1,0 +1,71 @@
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --text: #1f2328;
+  --muted: #656d76;
+  --border: #d8dee4;
+  --accent: #2f6f4f;
+  --income: #1a7f37;
+  --expense: #cf222e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171a;
+    --surface: #1c2126;
+    --text: #e6edf3;
+    --muted: #9198a1;
+    --border: #30363d;
+    --accent: #5fb88a;
+    --income: #3fb950;
+    --expense: #f85149;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+.site-header {
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header a { color: var(--text); text-decoration: none; }
+.site-header nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+.brand { font-weight: 700; color: var(--accent) !important; }
+
+.content { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem; }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tile-label { color: var(--muted); font-size: 0.875rem; }
+.tile-value { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.muted { color: var(--muted); }
+.amount-in { color: var(--income); }
+.amount-out { color: var(--expense); }
