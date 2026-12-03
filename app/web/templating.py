@@ -10,6 +10,7 @@ from app.money import format_amount, group_thousands
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 DUTCH_DATE_FORMAT = "%d-%m-%Y"
+WEEKDAY_ABBREVIATIONS = ("ma", "di", "wo", "do", "vr", "za", "zo")  # ISO order
 MONTH_ABBREVIATIONS = (
     "jan",
     "feb",

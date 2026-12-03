@@ -4,7 +4,17 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, DateTime, delete, func, literal, select, true, update
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    DateTime,
+    delete,
+    func,
+    literal,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -198,18 +208,28 @@ def remove_label_from_transaction(session: Session, transaction_id: int, label_i
 def bulk_add_label(session: Session, search: TransactionFilter, label_id: int) -> int:
     """Give every matching transaction the label in one statement. Returns how many got it."""
     require_label(session, label_id)
+    added = add_label_where(session, filter_conditions(search), label_id, SOURCE_BULK)
+    session.commit()
+    return added
+
+
+def add_label_where(
+    session: Session, conditions: list[ColumnElement[bool]], label_id: int, source: str
+) -> int:
+    """Link the label to every transaction meeting the conditions (without commit).
+
+    Transactions that already have the label keep their link. Returns how many got it.
+    """
     rows = select(
         Transaction.id,
         literal(label_id),
-        literal(SOURCE_BULK),
+        literal(source),
         literal(utc_now(), DateTime()),
-    ).where(true(), *filter_conditions(search))  # SQLite needs a WHERE before ON CONFLICT
+    ).where(true(), *conditions)  # SQLite needs a WHERE before ON CONFLICT
     statement = (
         sqlite_insert(TransactionLabel).from_select(LINK_COLUMNS, rows).on_conflict_do_nothing()
     )
-    added = cast(CursorResult[Any], session.execute(statement)).rowcount
-    session.commit()
-    return added
+    return cast(CursorResult[Any], session.execute(statement)).rowcount
 
 
 def bulk_remove_label(session: Session, search: TransactionFilter, label_id: int) -> int:

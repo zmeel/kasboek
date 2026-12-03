@@ -1,5 +1,6 @@
 """Transaction list with filters, and the transaction detail page with its labels."""
 
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -7,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.models import Label, Transaction
+from app.services.export_service import export_csv
 from app.services.label_service import (
     LabelError,
     add_label_to_transaction,
@@ -62,6 +64,19 @@ def transaction_list(request: Request, session: DbSession) -> HTMLResponse:
         "bulk_error": BULK_ERRORS.get(params.get("fout") or ""),
     }
     return templates.TemplateResponse(request, "transactions.html", context)
+
+
+# Declared before "/{transaction_id}", which would otherwise catch "export".
+@router.get("/export")
+def export_transactions(request: Request, session: DbSession) -> Response:
+    """All matching transactions (not only this page) as a CSV download."""
+    search = filter_from_params(request.query_params).search
+    filename = f"kasboek-transacties-{date.today().isoformat()}.csv"
+    return Response(
+        export_csv(session, search),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{transaction_id}", response_class=HTMLResponse)
@@ -159,4 +174,16 @@ def bulk_notice(session: Session, params: Any) -> str | None:
     if template is None:
         return None
     label_name = label.name if label else "?"
-    return template.format(label=label_name, count=int_value(params, "aantal", 0))
+    message = template.format(label=label_name, count=int_value(params, "aantal", 0))
+    return " ".join(part for part in (message, rule_notice(params.get("regel"))) if part)
+
+
+def rule_notice(outcome: str | None) -> str | None:
+    """Message about saving the search as a label rule (an error text, or "opgeslagen")."""
+    if not outcome:
+        return None
+    if outcome == "opgeslagen":
+        return (
+            "De zoekopdracht is opgeslagen als regel; nieuwe imports krijgen dit label automatisch."
+        )
+    return f"De regel is niet opgeslagen: {outcome}"

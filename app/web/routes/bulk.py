@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -17,6 +18,7 @@ from app.services.label_service import (
     find_label_by_name,
     get_or_create_label,
 )
+from app.services.rule_service import RuleError, create_rule
 from app.services.search_service import calculate_totals
 from app.web.dependencies import DbSession
 from app.web.filter_params import filter_from_params
@@ -28,6 +30,8 @@ HTTP_SEE_OTHER = 303
 ACTION_ADD = "toevoegen"
 ACTION_REMOVE = "verwijderen"
 SCOPE_SELECTED = "geselecteerd"
+RULE_PARAM = "regel"
+RULE_SAVED = "opgeslagen"
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,7 @@ class BulkRequest:
     scope: str
     filter_query: str
     selected_ids: tuple[int, ...]
+    save_rule: bool = False
 
     def target(self) -> TransactionFilter:
         """The transactions the action applies to."""
@@ -53,9 +58,11 @@ def bulk_form(
     label_name: Annotated[str, Form()] = "",
     scope: Annotated[str, Form()] = "alle",
     id: Annotated[list[int] | None, Form()] = None,
+    regel: Annotated[str, Form()] = "",
 ) -> BulkRequest:
     """Read the bulk form fields."""
-    return BulkRequest(actie, " ".join(label_name.split()), scope, filter_query, tuple(id or ()))
+    label = " ".join(label_name.split())
+    return BulkRequest(actie, label, scope, filter_query, tuple(id or ()), bool(regel))
 
 
 @router.post("", response_model=None)
@@ -93,7 +100,20 @@ def run_bulk(
     apply = bulk_add_label if form.action == ACTION_ADD else bulk_remove_label
     changed = apply(session, form.target(), label.id)
     outcome = "toegevoegd" if form.action == ACTION_ADD else "verwijderd"
-    return back_to_list(form, f"bulk={outcome}&aantal={changed}&label_id={label.id}")
+    rule = rule_outcome(session, form, label.id)
+    return back_to_list(form, f"bulk={outcome}&aantal={changed}&label_id={label.id}{rule}")
+
+
+def rule_outcome(session: Session, form: BulkRequest, label_id: int) -> str:
+    """Save the search as a rule when asked; returns the message parameter for the list."""
+    if not (form.save_rule and form.action == ACTION_ADD and form.scope != SCOPE_SELECTED):
+        return ""
+    try:
+        create_rule(session, label_id, form.target())
+    except RuleError as error:
+        session.rollback()
+        return "&" + urlencode({RULE_PARAM: str(error)})
+    return f"&{RULE_PARAM}={RULE_SAVED}"
 
 
 def validation_error(session: Session, form: BulkRequest) -> str | None:

@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 from app.db.models import Label
-from app.money import group_thousands
+from app.money import format_plain_amount, group_thousands
 from app.services.period import end_of_month
 from app.services.statistics.common import MEASURE_NAMES, Measure
 from app.services.statistics.labels import Distribution, LabelMonths, LabelsPerMonth
@@ -22,13 +22,12 @@ from app.web.charts import (
 )
 from app.web.filter_params import AMOUNT_MAX, AMOUNT_MIN, DIRECTION, LABEL, UNLABELED, WEEKDAY
 from app.web.statistics_params import LABEL_KEYS, Selection
-from app.web.templating import MONTH_ABBREVIATIONS, format_month
+from app.web.templating import MONTH_ABBREVIATIONS, WEEKDAY_ABBREVIATIONS, format_month
 
 OTHER_LABELS = "Overige labels"
 MAX_DISTRIBUTION_BARS = 15
 CENTS_PER_EURO = 100
 DIRECTION_VALUES = {Measure.EXPENSES: "uit", Measure.INCOME: "in"}
-WEEKDAY_ABBREVIATIONS = ("ma", "di", "wo", "do", "vr", "za", "zo")
 
 
 def measure_color(measure: Measure) -> str:
@@ -159,9 +158,12 @@ def histogram_chart(bins: list[AmountBin], selection: Selection) -> dict[str, An
 
 def bin_link(item: AmountBin, selection: Selection) -> str:
     """Transactions in the amount range and direction."""
-    extra = {AMOUNT_MIN: plain_amount(item.low), DIRECTION: DIRECTION_VALUES[selection.measure]}
+    extra = {
+        AMOUNT_MIN: format_plain_amount(item.low),
+        DIRECTION: DIRECTION_VALUES[selection.measure],
+    }
     if item.high is not None:
-        extra[AMOUNT_MAX] = plain_amount(item.high - 1)
+        extra[AMOUNT_MAX] = format_plain_amount(item.high - 1)
     return selection.transactions_link(**extra)
 
 
@@ -176,9 +178,3 @@ def bin_label(item: AmountBin) -> str:
 def whole_euros(cents: int) -> str:
     """Whole euros with a thousands dot, for example "2.500"."""
     return group_thousands(cents // CENTS_PER_EURO)
-
-
-def plain_amount(cents: int) -> str:
-    """Amount as the amount filter expects it, for example "24,99"."""
-    euros, remainder = divmod(cents, CENTS_PER_EURO)
-    return f"{euros},{remainder:02d}"

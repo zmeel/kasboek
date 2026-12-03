@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from starlette.datastructures import ImmutableMultiDict
 
 from app.db.queries import DAYS_PER_WEEK, Direction, TransactionFilter
-from app.money import parse_amount
+from app.money import format_plain_amount, parse_amount
 
 TEXT = "q"
 DATE_FROM = "van"
@@ -27,10 +27,11 @@ HIDE_TRANSFERS = "zonder_overboekingen"
 COUNTERPARTY = "tegenpartij"
 WEEKDAY = "weekdag"
 PAGE = "pagina"
+DIRECTION_NAMES = {Direction.IN: "in", Direction.OUT: "uit"}
 SORT = "sorteer"
 
 # Parameters that describe the view or a message, not the search itself.
-NON_FILTER_PARAMS = {PAGE, SORT, "bulk", "aantal", "label_id", "fout"}
+NON_FILTER_PARAMS = {PAGE, SORT, "bulk", "aantal", "label_id", "fout", "regel"}
 
 
 # Query parameters and form data both are a MultiDict (a key can occur more than once).
@@ -142,3 +143,52 @@ def filter_query(params: MultiValues) -> str:
         if key not in NON_FILTER_PARAMS and str(value) != ""
     ]
     return urlencode(pairs)
+
+
+def params_from_filter(search: TransactionFilter) -> list[tuple[str, str]]:
+    """URL parameters that describe the filter (the reverse of filter_from_params).
+
+    A selection of transaction ids has no URL form and is left out.
+    """
+    return [*value_pairs(search), *label_pairs(search), *choice_pairs(search)]
+
+
+def value_pairs(search: TransactionFilter) -> list[tuple[str, str]]:
+    """Free text, period and amount range."""
+    values = {
+        TEXT: search.text,
+        DATE_FROM: search.date_from.isoformat() if search.date_from else None,
+        DATE_TO: search.date_to.isoformat() if search.date_to else None,
+        AMOUNT_MIN: plain_or_none(search.amount_min_cents),
+        AMOUNT_MAX: plain_or_none(search.amount_max_cents),
+        COUNTERPARTY: search.counterparty,
+    }
+    return [(key, value) for key, value in values.items() if value is not None]
+
+
+def plain_or_none(cents: int | None) -> str | None:
+    """Amount as the amount fields expect it, or None."""
+    return format_plain_amount(cents) if cents is not None else None
+
+
+def label_pairs(search: TransactionFilter) -> list[tuple[str, str]]:
+    """Label choices; "all of these labels" needs the label mode."""
+    pairs = [(LABEL, str(label_id)) for label_id in (*search.labels_any, *search.labels_all)]
+    if search.labels_all:
+        pairs.append((LABEL_MODE, LABEL_MODE_ALL))
+    pairs += [(WITHOUT_LABEL, str(label_id)) for label_id in search.labels_none]
+    if search.unlabeled:
+        pairs.append((UNLABELED, "1"))
+    return pairs
+
+
+def choice_pairs(search: TransactionFilter) -> list[tuple[str, str]]:
+    """Direction, accounts, types, weekdays and the transfer switch."""
+    pairs = [(ACCOUNT, str(account_id)) for account_id in search.account_ids]
+    if search.direction is not None:
+        pairs.append((DIRECTION, DIRECTION_NAMES[search.direction]))
+    pairs += [(TRANSACTION_TYPE, name) for name in search.transaction_types]
+    pairs += [(WEEKDAY, str(day)) for day in search.weekdays]
+    if not search.include_transfers:
+        pairs.append((HIDE_TRANSFERS, "1"))
+    return pairs

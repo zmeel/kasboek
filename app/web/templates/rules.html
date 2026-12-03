@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import label_chip %}
+{% block title %}Labelregels · Kasboek{% endblock %}
+{% block content %}
+<p><a href="/labels">← Labels</a></p>
+<h1>Labelregels</h1>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+
+<section class="panel">
+  <p>Een regel is een opgeslagen zoekopdracht met een label: iedere transactie die bij de zoekopdracht past, krijgt het label.
+    Actieve regels werken automatisch bij iedere nieuwe import. Een regel haalt nooit labels weg.</p>
+  <p class="muted">Een regel maken: zoek bij <a href="/transacties">Transacties</a>, kies "Label toevoegen…" voor alle resultaten
+    en vink op de bevestigingspagina "Ook als regel opslaan" aan.</p>
+  {% if rows %}
+  <form method="post" action="/regels/toepassen" class="actions">
+    <button type="submit">Alle actieve regels nu toepassen</button>
+    <span class="muted small">op alle transacties, ook als je een label eerder met de hand hebt weggehaald</span>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Regels</h2>
+  {% if rows %}
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Label</th><th>Zoekopdracht</th><th class="num">Treffers nu</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      {% set rule = row.overview.rule %}
+      <tr class="{{ '' if rule.is_active else 'muted' }}">
+        <td>{{ label_chip(rule.label) }}</td>
+        <td class="small">{{ row.description | join(" · ") }}</td>
+        <td class="num"><a href="{{ row.link }}">{{ row.overview.match_count | thousands }}</a></td>
+        <td>{{ "Actief" if rule.is_active else "Uit" }}</td>
+        <td><div class="row-actions">
+          <form method="post" action="/regels/{{ rule.id }}/actief" class="inline-form">
+            <input type="hidden" name="is_active" value="{{ 'false' if rule.is_active else 'true' }}">
+            <button type="submit" class="button-secondary">{{ "Uitzetten" if rule.is_active else "Aanzetten" }}</button>
+          </form>
+          <form method="post" action="/regels/{{ rule.id }}/toepassen" class="inline-form">
+            <button type="submit" class="button-secondary">Nu toepassen</button>
+          </form>
+          <form method="post" action="/regels/{{ rule.id }}/verwijderen" class="inline-form"
+                onsubmit="return confirm('Deze regel verwijderen? Labels die hij al gaf blijven staan.');">
+            <button type="submit" class="button-danger">Verwijderen</button>
+          </form>
+        </div></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nog geen regels.</p>
+  {% endif %}
+</section>
+{% endblock %}

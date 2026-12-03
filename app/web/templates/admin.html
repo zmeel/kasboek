@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Beheer · Kasboek{% endblock %}
+{% block content %}
+<h1>Beheer</h1>
+
+<section class="panel">
+  <h2>Database-backup</h2>
+  <p>Download een volledige kopie van je kasboek: alle transacties, labels, regels en rekeningen.
+    Bewaar de backup op een veilige plek; hij bevat al je bankgegevens.</p>
+  <p><a href="/beheer/backup" class="button" download>Backup downloaden</a></p>
+  <details>
+    <summary>Een backup terugzetten</summary>
+    <ol class="small">
+      <li>Stop Kasboek: <code>docker compose down</code></li>
+      <li>Bewaar de huidige <code>data/kasboek.db</code> ergens anders (voor de zekerheid).</li>
+      <li>Kopieer de backup naar <code>data/kasboek.db</code>.</li>
+      <li>Start Kasboek: <code>docker compose up -d</code>. Een oudere backup wordt bij het starten automatisch bijgewerkt.</li>
+    </ol>
+  </details>
+</section>
+
+<section class="panel">
+  <h2>Inhoud</h2>
+  <dl class="facts">
+    <dt>Transacties</dt><dd>{{ info.transaction_count | thousands }}{% if info.first_date %} ({{ info.first_date | dutch_date }} t/m {{ info.last_date | dutch_date }}){% endif %}</dd>
+    <dt>Rekeningen</dt><dd>{{ info.account_count | thousands }}</dd>
+    <dt>Imports</dt><dd>{{ info.import_count | thousands }}</dd>
+    <dt>Labels</dt><dd>{{ info.label_count | thousands }}</dd>
+    <dt>Labelregels</dt><dd>{{ info.rule_count | thousands }}</dd>
+    <dt>Grootte database</dt><dd>{{ (info.size_bytes / 1024) | round(0) | int | thousands }} kB</dd>
+  </dl>
+</section>
+{% endblock %}

@@ -181,7 +181,7 @@ class TransactionLabel(Base):
 
 
 class LabelRule(Base):
-    """A saved search: every matching transaction gets the label (phase 6)."""
+    """A saved search: every matching transaction gets the label (see rule_service)."""
 
     __tablename__ = "label_rules"
 
@@ -190,3 +190,5 @@ class LabelRule(Base):
     filter_json: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(server_default=true())
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    label: Mapped[Label] = relationship()

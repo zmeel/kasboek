@@ -35,3 +35,13 @@ def format_amount(cents: int) -> str:
 def group_thousands(number: int) -> str:
     """Group a whole number per thousand with dots, for example 1234567 -> "1.234.567"."""
     return f"{number:,}".replace(",", ".")
+
+
+def format_plain_amount(cents: int) -> str:
+    """Amount with a decimal comma and no thousands separator, for example "-1234,56".
+
+    This is how amount fields and spreadsheets expect it; parse_amount reads it back.
+    """
+    sign = "-" if cents < 0 else ""
+    euros, remainder = divmod(abs(cents), CENTS_PER_EURO)
+    return f"{sign}{euros},{remainder:02d}"

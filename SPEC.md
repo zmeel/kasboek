@@ -465,10 +465,26 @@ ook transacties met precies dat bedrag. `%` en `_` worden letterlijk gezocht.
 5. Daarnaast: individuele selectie via checkboxes voor kleine handmatige sets.
 6. `source = 'bulk'` en `created_at` worden vastgelegd, zodat een bulkactie traceerbaar is.
 
-### 5.4 Label-regels (fase 2)
+### 5.4 Label-regels (fase 6)
 
-Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X". Regels worden
-toegepast na iedere import en handmatig via een knop. Bron wordt `rule`.
+Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X". Bron wordt `rule`.
+
+- Maken: bij bulk-labelen (toevoegen, alle resultaten) staat op de bevestigingspagina
+  "Ook als regel opslaan". De regel bewaart de hele zoekopdracht, inclusief periode.
+- Opslag: `label_rules.filter_json` = de `TransactionFilter` als canonieke JSON
+  (`app/db/filter_json.py`: alleen afwijkingen van de standaard, lijsten gesorteerd,
+  onbekende sleutels worden genegeerd). Een regel zonder zoekcriteria, een selectie van
+  aangevinkte transacties en een dubbele regel (zelfde label + zoekopdracht) worden geweigerd.
+- Toepassen: actieve regels draaien na iedere import op de transacties **van die import**
+  (na de detectie van interne overboekingen). Op de pagina Labelregels (`/regels`) kan één
+  regel of alle actieve regels op **alle** transacties worden toegepast. Een regel voegt
+  alleen toe (bestaande labels blijven), en haalt nooit labels weg; labels die een regel gaf
+  blijven staan als de regel wordt verwijderd.
+- Regels volgen hun label: samenvoegen verplaatst ze naar het doellabel, een label
+  verwijderen verwijdert zijn regels.
+- De pagina toont per regel het label, de zoekopdracht in woorden, het huidige aantal
+  treffers (link naar Transacties), actief/uit, nu toepassen en verwijderen. Na een import
+  meldt de importpagina hoeveel labels de regels gaven.
 
 ---
 
@@ -587,13 +603,13 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 | Pagina        | Inhoud                                                                 |
 |---------------|------------------------------------------------------------------------|
 | Dashboard     | §6.2                                                                   |
-| Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export |
+| Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export van alle resultaten (`;`, `DD-MM-YYYY`, bedrag `-1234,56`, UTF-8 met BOM; kolommen o.a. labels, interne overboeking, herkomst) |
 | Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar |
 | Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
-| Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen, regels   |
+| Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen; link naar Labelregels (§5.4) |
 | Statistieken  | §6.3                                                                   |
 | Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2); per handmatige rekening een pagina met boekingen en rente (§4.3) |
-| Beheer        | database-backup downloaden                                             |
+| Beheer        | database-backup downloaden (consistente kopie via SQLite online backup, `kasboek-backup-YYYY-MM-DD-HHMM.db`), uitleg terugzetten, inhoud en grootte van de database |
 
 Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.
 
@@ -619,7 +635,8 @@ Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke up
 - Geen CDN's, geen telemetrie, geen externe requests.
 - Jinja autoescape aan; alle SQL via SQLAlchemy-parameters.
 - Uploads: alleen `.csv`, groottelimiet, nooit op schijf bewaard buiten de DB.
-- CSV-export beschermd tegen CSV-injectie (waarden die beginnen met `= + - @` prefixen met `'`).
+- CSV-export beschermd tegen CSV-injectie: tekstvelden die beginnen met `= + - @`, tab of
+  return krijgen een `'` ervoor. Bedragen en datums maakt de app zelf; die blijven getallen.
 - Echte bankbestanden en de database staan in `.gitignore` en worden **nooit** gecommit.
 
 ---

@@ -15,6 +15,7 @@ from app.importers.base import Importer, NormalizedTransaction
 from app.importers.csv_reading import CsvContent, read_csv, to_record
 from app.importers.fingerprint import fingerprints
 from app.importers.registry import detect_importer, importer_by_name
+from app.services.rule_service import apply_active_rules
 from app.services.transfer_service import mark_internal_transfers
 
 
@@ -137,6 +138,7 @@ def run_import(session: Session, filename: str, content: bytes) -> ImportBatch:
     batch.rows_imported = imported
     batch.rows_duplicate = len(parsed.rows) - imported
     mark_internal_transfers(session)
+    apply_active_rules(session, batch.id)
     session.commit()
     return batch
 

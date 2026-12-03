@@ -12,12 +12,14 @@ from app.db.session import create_db_engine, create_session_factory
 from app.services.transfer_service import mark_internal_transfers
 from app.web.routes import (
     accounts,
+    admin,
     bulk,
     health,
     home,
     imports,
     labels,
     manual_accounts,
+    rules,
     statistics,
     transactions,
 )
@@ -34,6 +36,8 @@ ROUTE_MODULES = (
     statistics,
     accounts,
     manual_accounts,
+    rules,
+    admin,
 )
 
 
