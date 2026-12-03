@@ -1,0 +1,552 @@
+# SPEC — Kasboek
+
+> Dit document is de bouwopdracht (prompt) voor de applicatie **Kasboek**.
+> Lees ook `CLAUDE.md` voor de werkafspraken in deze repository.
+
+---
+
+## 0. Rol en opdracht
+
+Je bent tegelijk:
+
+- een **senior financieel expert**: je weet hoe banktransacties werken, wat het verschil is
+  tussen inkomsten, uitgaven en interne overboekingen, en je rekent nooit met floats aan geld;
+- een **senior database specialist**: je ontwerpt een genormaliseerd, goed geïndexeerd
+  SQLite-schema met migraties, constraints en deduplicatie;
+- een **senior Python ontwikkelaar**: je schrijft leesbare, geteste, getypeerde code met een
+  heldere laagindeling.
+
+Bouw een webapplicatie, **Kasboek**, die in Docker draait en:
+
+1. CSV-exports van banken inleest (eerst ING betaalrekening en ING spaarrekening; later
+   andere banken en financiële instellingen);
+2. de transacties opslaat in een SQLite-database, zonder dubbelingen;
+3. het mogelijk maakt om aan iedere transactie **één of meer labels** te hangen, ook in bulk
+   op basis van een zoekopdracht;
+4. een **financieel overzicht** geeft, plus **gedetailleerde statistieken en grafieken**.
+
+### Harde eisen aan de code
+
+- **Geen enkele functie of methode is langer dan 20 regels** (zie §9.1 voor de exacte meetregel).
+  Dit wordt afgedwongen met een test.
+- Code is **human readable**: duidelijke namen, kleine functies met één verantwoordelijkheid,
+  type hints overal, geen slimme trucs.
+- Geldbedragen worden **altijd als integer centen** opgeslagen en berekend. Nooit `float`.
+
+---
+
+## 1. Technische stack
+
+| Onderdeel        | Keuze                                                         |
+|------------------|---------------------------------------------------------------|
+| Taal             | Python 3.12                                                   |
+| Webframework     | FastAPI + Jinja2 templates (server-side rendering)            |
+| Interactiviteit  | HTMX (lokaal meegeleverd in `static/`, geen CDN)              |
+| Grafieken        | Chart.js (lokaal meegeleverd in `static/`, geen CDN)          |
+| Database         | SQLite (WAL-modus, `foreign_keys=ON`)                         |
+| Data-toegang     | SQLAlchemy 2.0 (getypeerde `Mapped[...]` modellen)            |
+| Migraties        | Alembic                                                       |
+| Tests            | pytest (+ `httpx` voor de web-laag)                           |
+| Lint/format      | ruff (lint + format), mypy (strict op `app/`)                 |
+| Container        | Docker + docker-compose                                       |
+
+Geen externe netwerkverbindingen tijdens runtime: financiële data verlaat de machine nooit.
+
+---
+
+## 2. Architectuur
+
+Strikte gelaagdheid. Een laag mag alleen de laag eronder aanroepen.
+
+```
+web (routes, templates)        → dun: input valideren, service aanroepen, template renderen
+   ↓
+services (business logic)      → import, zoeken, labelen, statistiek, overzicht
+   ↓
+db (modellen, sessie, queries) → SQLAlchemy-modellen en herbruikbare query-bouwstenen
+importers (puur, géén DB)      → CSV → lijst van NormalizedTransaction
+```
+
+### 2.1 Mappenstructuur
+
+```
+kasboek/
+├── app/
+│   ├── main.py                 # FastAPI app-factory
+│   ├── config.py               # Settings (pad naar DB, upload-limiet, ...)
+│   ├── money.py                # parse/format van bedragen (centen ↔ "€ 1.234,56")
+│   ├── db/
+│   │   ├── models.py
+│   │   ├── session.py          # engine, sessie, SQLite pragma's
+│   │   └── queries.py          # herbruikbare filters (o.a. TransactionFilter → WHERE)
+│   ├── importers/
+│   │   ├── base.py             # NormalizedTransaction, Importer-protocol
+│   │   ├── registry.py         # registratie + automatische formaatdetectie
+│   │   ├── csv_reading.py      # encoding/BOM/delimiter-afhandeling
+│   │   ├── ing_checking.py     # ING betaalrekening
+│   │   └── ing_savings.py      # ING spaarrekening
+│   ├── services/
+│   │   ├── import_service.py
+│   │   ├── search_service.py
+│   │   ├── label_service.py
+│   │   ├── transfer_service.py # detectie interne overboekingen
+│   │   ├── overview_service.py
+│   │   └── stats_service.py
+│   └── web/
+│       ├── routes/             # één module per pagina
+│       ├── templates/
+│       └── static/             # htmx.min.js, chart.umd.min.js, app.css, charts.js
+├── migrations/                 # Alembic
+├── tests/
+│   ├── fixtures/               # SYNTHETISCHE CSV's, nooit echte bankdata
+│   ├── test_function_length.py
+│   └── ...
+├── data/                       # runtime: kasboek.db (in .gitignore)
+├── Dockerfile
+├── docker-compose.yml
+├── pyproject.toml
+├── SPEC.md
+└── CLAUDE.md
+```
+
+---
+
+## 3. Importers (uitbreidbaar ontwerp)
+
+### 3.1 Genormaliseerd formaat
+
+Iedere importer zet bankspecifieke regels om naar één gemeenschappelijk, bank-onafhankelijk
+formaat:
+
+```python
+@dataclass(frozen=True)
+class NormalizedTransaction:
+    account_number: str            # eigen rekening (IBAN of bv. ING-spaarnummer)
+    account_name: str | None       # bv. "Oranje Spaarrekening"
+    booking_date: date
+    amount_cents: int              # met teken: negatief = af, positief = bij
+    currency: str                  # ISO 4217, standaard "EUR"
+    counterparty_name: str | None
+    counterparty_account: str | None
+    description: str | None
+    notes: str | None              # "Mededelingen"
+    transaction_code: str | None   # bv. ING "Code": GT, BA, IC, OV, ...
+    transaction_type: str | None   # bv. ING "Mutatiesoort"
+    balance_after_cents: int | None
+    bank_tag: str | None           # tag die in de bank-app is gezet
+    raw: dict[str, str]            # de originele CSV-regel, ongewijzigd
+```
+
+### 3.2 Importer-protocol en registry
+
+```python
+class Importer(Protocol):
+    name: str            # uniek, bv. "ing_checking"
+    institution: str     # bv. "ING"
+    account_type: str    # "checking" | "savings" | "credit_card" | "investment" | ...
+
+    def matches(self, header: list[str]) -> bool: ...
+    def parse_row(self, row: dict[str, str]) -> NormalizedTransaction: ...
+```
+
+- `registry.py` bevat een lijst van importers. `detect_importer(header)` geeft de enige
+  importer terug waarvan `matches` waar is; bij nul of meerdere treffers volgt een duidelijke
+  foutmelding.
+- **Een nieuwe bank toevoegen = één nieuw bestand in `importers/` + registratie + fixture +
+  tests.** Er hoeft niets te veranderen in services, database of web-laag.
+- Importers zijn **puur**: geen database, geen I/O behalve het lezen van de aangeleverde tekst.
+- Gedeelde CSV-logica (`csv_reading.py`): UTF-8 met/zonder BOM, terugval op `cp1252`,
+  automatische delimiter-detectie (`;` of `,`), aanhalingstekens, lege regels negeren,
+  witruimte trimmen.
+
+### 3.3 ING betaalrekening
+
+Header (exact, puntkomma-gescheiden, alle velden tussen dubbele quotes):
+
+```
+"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"
+```
+
+| CSV-kolom            | Veld                   | Opmerking                                           |
+|----------------------|------------------------|-----------------------------------------------------|
+| Datum                | `booking_date`         | meestal `YYYYMMDD`; accepteer ook `YYYY-MM-DD` en `DD-MM-YYYY` |
+| Naam / Omschrijving  | `counterparty_name`    | ook naar `description`                              |
+| Rekening             | `account_number`       | eigen IBAN, normaliseren (spaties weg, hoofdletters) |
+| Tegenrekening        | `counterparty_account` | kan leeg zijn (bv. pinbetaling)                     |
+| Code                 | `transaction_code`     | GT, BA, IC, OV, DV, GM, ...                         |
+| Af Bij               | teken van bedrag       | `Af` → negatief, `Bij` → positief; anders: fout     |
+| Bedrag (EUR)         | `amount_cents`         | decimale komma, altijd positief in de CSV           |
+| Mutatiesoort         | `transaction_type`     | bv. "Betaalautomaat", "Incasso", "Online bankieren" |
+| Mededelingen         | `notes`                |                                                     |
+| Saldo na mutatie     | `balance_after_cents`  | kan negatief zijn                                   |
+| Tag                  | `bank_tag`             | vaak leeg                                           |
+
+Valuta is impliciet `EUR`.
+
+### 3.4 ING spaarrekening
+
+```
+"Datum";"Omschrijving";"Rekening";"Rekening naam";"Tegenrekening";"Af Bij";"Bedrag";"Valuta";"Mutatiesoort";"Mededelingen";"Saldo na mutatie"
+```
+
+| CSV-kolom        | Veld                   | Opmerking                                         |
+|------------------|------------------------|---------------------------------------------------|
+| Datum            | `booking_date`         | zelfde tolerante datumparser                      |
+| Omschrijving     | `description`          |                                                   |
+| Rekening         | `account_number`       | **géén IBAN** (ING-spaarnummer, bv. `A123-45678`) |
+| Rekening naam    | `account_name`         |                                                   |
+| Tegenrekening    | `counterparty_account` | vaak de eigen betaalrekening                      |
+| Af Bij           | teken van bedrag       |                                                   |
+| Bedrag           | `amount_cents`         |                                                   |
+| Valuta           | `currency`             |                                                   |
+| Mutatiesoort     | `transaction_type`     |                                                   |
+| Mededelingen     | `notes`                |                                                   |
+| Saldo na mutatie | `balance_after_cents`  |                                                   |
+
+### 3.5 Bedragen parsen (`app/money.py`)
+
+- Accepteer `"23,45"`, `"1234,56"`, `"1.234,56"`, `"-12,00"`, `"0,5"`.
+- Parse via `Decimal`, controleer max. 2 decimalen, zet om naar `int` centen.
+- Ongeldige invoer → `ValueError` met de originele waarde in de melding.
+- Weergave in de UI: Nederlandse notatie, `€ 1.234,56` / `-€ 23,45`.
+
+### 3.6 Foutafhandeling bij import
+
+- Een regel die niet geparset kan worden breekt de import niet af: hij wordt gerapporteerd
+  met regelnummer en reden.
+- De import is **atomair**: alles wat de gebruiker bevestigt komt in één databasetransactie.
+
+---
+
+## 4. Datamodel (SQLite)
+
+Alle tabellen krijgen `created_at` (UTC). Foreign keys aan, `ON DELETE` expliciet gekozen.
+
+```sql
+accounts (
+  id               INTEGER PRIMARY KEY,
+  institution      TEXT NOT NULL,              -- "ING"
+  account_number   TEXT NOT NULL,              -- genormaliseerd
+  name             TEXT,                       -- door gebruiker aanpasbaar
+  account_type     TEXT NOT NULL,              -- checking | savings | ...
+  currency         TEXT NOT NULL DEFAULT 'EUR',
+  is_own           INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (institution, account_number)
+)
+
+import_batches (
+  id               INTEGER PRIMARY KEY,
+  filename         TEXT NOT NULL,
+  file_sha256      TEXT NOT NULL UNIQUE,       -- zelfde bestand twee keer = geweigerd
+  importer_name    TEXT NOT NULL,
+  rows_total       INTEGER NOT NULL,
+  rows_imported    INTEGER NOT NULL,
+  rows_duplicate   INTEGER NOT NULL,
+  rows_failed      INTEGER NOT NULL,
+  imported_at      TEXT NOT NULL
+)
+
+transactions (
+  id                    INTEGER PRIMARY KEY,
+  account_id            INTEGER NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+  import_batch_id       INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+  booking_date          TEXT NOT NULL,          -- ISO 'YYYY-MM-DD'
+  amount_cents          INTEGER NOT NULL,       -- met teken
+  currency              TEXT NOT NULL,
+  counterparty_name     TEXT,
+  counterparty_account  TEXT,
+  description           TEXT,
+  notes                 TEXT,
+  transaction_code      TEXT,
+  transaction_type      TEXT,
+  balance_after_cents   INTEGER,
+  bank_tag              TEXT,
+  is_internal_transfer  INTEGER NOT NULL DEFAULT 0,
+  fingerprint           TEXT NOT NULL,
+  raw_data              TEXT NOT NULL,          -- JSON van de originele CSV-regel
+  UNIQUE (account_id, fingerprint)
+)
+-- indexen: (account_id, booking_date), (booking_date), (counterparty_account), (amount_cents)
+
+labels (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  color        TEXT NOT NULL DEFAULT '#888888',
+  parent_id    INTEGER REFERENCES labels(id) ON DELETE SET NULL,  -- optionele hiërarchie
+  description  TEXT
+)
+
+transaction_labels (
+  transaction_id  INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+  label_id        INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  source          TEXT NOT NULL,     -- 'manual' | 'bulk' | 'rule'
+  created_at      TEXT NOT NULL,
+  PRIMARY KEY (transaction_id, label_id)
+)
+-- index: (label_id, transaction_id)
+
+label_rules (                      -- fase 2: automatisch labelen
+  id           INTEGER PRIMARY KEY,
+  label_id     INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  filter_json  TEXT NOT NULL,       -- geserialiseerde TransactionFilter
+  is_active    INTEGER NOT NULL DEFAULT 1
+)
+```
+
+### 4.1 Deduplicatie
+
+Overlappende exports (bv. januari–maart en februari–april) mogen geen dubbele transacties
+opleveren.
+
+- `fingerprint` = SHA-256 over de genormaliseerde velden: `account_number`, `booking_date`,
+  `amount_cents`, `counterparty_account`, `counterparty_name`, `description`, `notes`,
+  `balance_after_cents`, plus een **volgnummer** voor exact identieke regels binnen één
+  bestand (twee keer € 2,50 koffie op dezelfde dag zijn twee echte transacties).
+- `balance_after_cents` maakt identieke regels bij ING al uniek; het volgnummer is de
+  vangrail voor banken zonder saldo-kolom.
+- Invoegen met `INSERT ... ON CONFLICT DO NOTHING`; tel nieuw vs. duplicaat.
+
+### 4.2 Interne overboekingen
+
+Geld van betaalrekening naar eigen spaarrekening is **geen** uitgave of inkomen.
+
+- `transfer_service` markeert transacties als `is_internal_transfer` wanneer de
+  tegenrekening een eigen rekening (`accounts.is_own = 1`) is.
+- Draai de detectie opnieuw na elke import (een nieuwe eigen rekening kan oude transacties
+  alsnog tot interne overboeking maken).
+- De gebruiker kan de markering handmatig aan- en uitzetten.
+
+---
+
+## 5. Zoeken en labelen
+
+### 5.1 TransactionFilter
+
+Eén dataclass beschrijft een zoekopdracht en wordt overal hergebruikt (lijst, bulk-label,
+export, statistiek, label-regels):
+
+| Filter              | Betekenis                                                         |
+|---------------------|-------------------------------------------------------------------|
+| `text`              | hoofdletterongevoelig in naam, omschrijving, mededelingen, tegenrekening |
+| `date_from/date_to` | inclusief                                                         |
+| `amount_min/max`    | op absolute waarde, in centen                                     |
+| `direction`         | `in` / `out` / beide                                              |
+| `account_ids`       | één of meer rekeningen                                            |
+| `labels_any`        | heeft minstens één van deze labels                                |
+| `labels_all`        | heeft al deze labels                                              |
+| `labels_none`       | heeft geen van deze labels                                        |
+| `unlabeled`         | heeft helemaal geen label                                         |
+| `transaction_types` | Mutatiesoort / code                                               |
+| `include_transfers` | interne overboekingen meenemen (standaard: ja in lijst, nee in statistiek) |
+
+`db/queries.py` vertaalt een `TransactionFilter` naar een SQLAlchemy `WHERE`-clausule.
+Eén functie per filteronderdeel (houdt functies onder 20 regels).
+
+Zoeken gebeurt met `LIKE` (ruim voldoende voor tienduizenden regels). FTS5 is een
+mogelijke latere optimalisatie, niet nu.
+
+### 5.2 Labels
+
+- CRUD op labels: naam, kleur, optionele bovenliggende label, omschrijving.
+- Label **hernoemen**, **samenvoegen** (alle koppelingen van A naar B, daarna A verwijderen)
+  en **verwijderen** (met telling van getroffen transacties in de bevestiging).
+- Per transactie labels toevoegen/verwijderen (HTMX, zonder pagina-reload).
+
+### 5.3 Bulk-labelen (kernfunctie)
+
+1. Gebruiker zoekt met filters → resultaatlijst (gepagineerd, 50 per pagina) met het
+   **totaal aantal treffers en de som van de bedragen**.
+2. Knop **"Label toevoegen aan alle N resultaten"** (dus alle pagina's, niet alleen de
+   zichtbare) en **"Label verwijderen van alle N resultaten"**.
+3. Bevestigingsscherm toont N en het label.
+4. Uitvoering is één SQL-statement: `INSERT OR IGNORE INTO transaction_labels SELECT ...`
+   met exact dezelfde `TransactionFilter` → bestaande labels blijven intact, geen dubbelen.
+5. Daarnaast: individuele selectie via checkboxes voor kleine handmatige sets.
+6. `source = 'bulk'` en `created_at` worden vastgelegd, zodat een bulkactie traceerbaar is.
+
+### 5.4 Label-regels (fase 2)
+
+Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X". Regels worden
+toegepast na iedere import en handmatig via een knop. Bron wordt `rule`.
+
+---
+
+## 6. Financieel overzicht en statistiek
+
+### 6.1 Definities (financieel correct)
+
+Tenzij anders vermeld: **interne overboekingen tellen niet mee.**
+
+| Begrip         | Definitie                                                         |
+|----------------|-------------------------------------------------------------------|
+| Inkomsten      | som van positieve bedragen                                        |
+| Uitgaven       | som van negatieve bedragen (weergegeven als positief getal)       |
+| Netto resultaat| inkomsten − uitgaven                                              |
+| Spaarquote     | netto resultaat / inkomsten (alleen als inkomsten > 0)            |
+| Saldo rekening | `balance_after_cents` van de laatste transactie per rekening      |
+| Vermogen       | som van de saldi van alle eigen rekeningen                        |
+| Labeltotaal    | **netto** som per label (een terugbetaling verlaagt de uitgaven van dat label) |
+
+**Let op meerdere labels per transactie:** labeltotalen kunnen overlappen en zijn dan niet
+optelbaar. De UI toont dit expliciet (bv. "12 transacties vallen onder meerdere van de
+getoonde labels") en taartdiagrammen tonen een waarschuwing bij overlap. Transacties zonder
+label verschijnen als **"Zonder label"**.
+
+### 6.2 Dashboard (financieel overzicht)
+
+- Periodekeuze: deze maand, vorige maand, dit jaar, vorig jaar, laatste 12 maanden, eigen
+  bereik.
+- Kerncijfers (stat-tegels): inkomsten, uitgaven, netto, spaarquote, huidig vermogen, met
+  vergelijking t.o.v. vorige periode.
+- Saldo per rekening + datum van de laatste import per rekening.
+- Grafiek: inkomsten vs. uitgaven per maand (gegroepeerde staafgrafiek) met netto als lijn.
+- Grafiek: vermogensverloop over tijd (lijn, per rekening en totaal).
+- Top 10 uitgavenlabels en top 10 tegenpartijen in de periode.
+- Teller "N transacties zonder label" met link naar de gefilterde lijst.
+
+### 6.3 Statistiekenpagina
+
+Alle statistieken accepteren dezelfde `TransactionFilter` + periode, zodat je bv. statistiek
+kunt doen op "alles met label Boodschappen op de betaalrekening in 2025".
+
+- **Per label per maand**: tabel (labels × maanden) en gestapelde staafgrafiek.
+- **Verdeling**: uitgaven per label (horizontale staaf; taart alleen bij ≤ 7 labels en geen
+  overlap).
+- **Trend van één label**: maandbedragen + 3-maands voortschrijdend gemiddelde.
+- **Jaarvergelijking**: dezelfde maand over meerdere jaren.
+- **Per tegenpartij**: totaal, aantal, gemiddeld bedrag, eerste/laatste datum.
+- **Terugkerende posten**: tegenpartijen met ≥ 3 maanden een vergelijkbaar bedrag
+  (abonnementen, vaste lasten).
+- **Per weekdag** en **verdeling van bedragen** (histogram) voor uitgaven.
+- Iedere grafiek heeft een tabelweergave ernaast/eronder en is klikbaar door naar de
+  onderliggende transactielijst.
+
+### 6.4 Implementatie
+
+- Aggregaties gebeuren in SQL (`GROUP BY strftime('%Y-%m', booking_date)`), niet in Python-loops.
+- Services leveren eenvoudige dataclasses/dicts; de web-laag zet die om naar Chart.js-JSON.
+- Eén gedeelde `charts.js` met kleine functies per grafiektype; consistent kleurgebruik
+  (labelkleur uit de database waar van toepassing). Licht en donker thema.
+
+---
+
+## 7. Webinterface
+
+UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven rood, inkomsten groen.
+
+| Pagina        | Inhoud                                                                 |
+|---------------|------------------------------------------------------------------------|
+| Dashboard     | §6.2                                                                   |
+| Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export |
+| Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar |
+| Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
+| Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen, regels   |
+| Statistieken  | §6.3                                                                   |
+| Rekeningen    | lijst, naam aanpassen, eigen/niet-eigen, saldo                         |
+| Beheer        | database-backup downloaden                                             |
+
+Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.
+
+---
+
+## 8. Docker en configuratie
+
+- `Dockerfile`: `python:3.12-slim`, niet-root gebruiker, dependencies vóór de broncode
+  kopiëren (layer-caching), `HEALTHCHECK` op `/health`.
+- Bij het starten: `alembic upgrade head`, daarna `uvicorn`.
+- `docker-compose.yml`:
+  - poort `127.0.0.1:8000:8000` (alleen lokaal bereikbaar);
+  - volume `./data:/data`;
+  - `KASBOEK_DB_PATH=/data/kasboek.db`.
+- Configuratie via environment-variabelen (`app/config.py`): DB-pad, max. uploadgrootte
+  (standaard 10 MB), log-niveau.
+
+### 8.1 Beveiliging en privacy
+
+- Single-user applicatie, standaard alleen op localhost.
+- Geen CDN's, geen telemetrie, geen externe requests.
+- Jinja autoescape aan; alle SQL via SQLAlchemy-parameters.
+- Uploads: alleen `.csv`, groottelimiet, nooit op schijf bewaard buiten de DB.
+- CSV-export beschermd tegen CSV-injectie (waarden die beginnen met `= + - @` prefixen met `'`).
+- Echte bankbestanden en de database staan in `.gitignore` en worden **nooit** gecommit.
+
+---
+
+## 9. Codekwaliteit
+
+### 9.1 Functielengte (hard)
+
+- Maximaal **20 regels per functie/methode**, gemeten van de `def`-regel tot en met de
+  laatste regel van de body, **exclusief docstring**. Lege regels en commentaar tellen mee.
+- Geldt voor alle Python-code, inclusief tests en migraties.
+- `tests/test_function_length.py` loopt met `ast` over alle `.py`-bestanden en faalt met een
+  lijst van overtreders (`bestand:regel functienaam (N regels)`).
+- Splitsen gebeurt in betekenisvolle helpers met beschrijvende namen, niet door code op één
+  regel te proppen.
+
+### 9.2 Overige regels
+
+- Type hints overal; `mypy --strict` op `app/` slaagt.
+- `ruff check` en `ruff format --check` slagen.
+- Code, identifiers en commentaar in het **Engels**; UI-teksten in het **Nederlands**.
+- Docstring bij iedere publieke functie: wat, niet hoe.
+- Geen magic numbers of -strings: constanten met namen.
+- Geen `float` voor geld, nergens.
+
+### 9.3 Tests
+
+- Unit tests per importer met synthetische fixtures (incl. randgevallen: BOM, lege
+  tegenrekening, negatief saldo, `1.234,56`, onbekende `Af Bij`, kapotte regel).
+- Tests voor `money.py`, fingerprinting/deduplicatie (overlappende bestanden!), interne
+  overboekingen, ieder filteronderdeel, bulk-labelen, en de statistiekdefinities uit §6.1.
+- Web-tests (FastAPI `TestClient`) voor de hoofdflows: importeren, zoeken, bulk-labelen.
+- Iedere test draait op een tijdelijke SQLite-database.
+
+---
+
+## 10. Fasering en acceptatiecriteria
+
+Werk de fases in volgorde af. Een fase is klaar als alle tests, ruff en mypy groen zijn.
+
+**Fase 1 — Fundament**
+- Projectstructuur, `pyproject.toml`, Docker, compose, `/health`.
+- SQLAlchemy-modellen + eerste Alembic-migratie volgens §4.
+- `money.py` + tests, `test_function_length.py`.
+- ✅ `docker compose up` start de app en maakt de database aan.
+
+**Fase 2 — Importeren**
+- CSV-lezer, ING betaal- en spaarimporter, registry met detectie.
+- Import-service met fingerprinting, deduplicatie, batch-registratie, foutrapportage.
+- Importpagina met preview en bevestiging; importgeschiedenis; batch terugdraaien.
+- Interne-overboekingsdetectie.
+- ✅ Twee overlappende ING-exports importeren levert geen dubbelingen op; hetzelfde bestand
+  opnieuw importeren wordt geweigerd.
+
+**Fase 3 — Zoeken en labelen**
+- `TransactionFilter` + query-vertaling, transactiepagina met filters en totalen.
+- Labelbeheer (CRUD, hernoemen, samenvoegen), labels per transactie.
+- Bulk-labelen toevoegen/verwijderen over alle resultaten.
+- ✅ Zoek "albert heijn", label alle 137 treffers in één actie met "Boodschappen"; een
+  transactie die al een ander label had houdt dat label ook.
+
+**Fase 4 — Financieel overzicht**
+- Dashboard volgens §6.2.
+- ✅ Kerncijfers kloppen met handmatig nagerekende fixture-data; interne overboekingen
+  tellen niet mee.
+
+**Fase 5 — Statistieken en grafieken**
+- Statistiekenpagina volgens §6.3, doorklikken naar transacties.
+- ✅ Iedere grafiek heeft een tabelweergave en een test op de onderliggende service.
+
+**Fase 6 — Uitbreidingen**
+- Label-regels (§5.4), CSV-export, database-backup.
+- ✅ Een nieuwe import krijgt automatisch labels volgens actieve regels.
+
+---
+
+## 11. Buiten scope (voor nu)
+
+- Meerdere gebruikers / authenticatie.
+- Koppeling met bank-API's (PSD2).
+- Budgetten en voorspellingen.
+- Andere valuta dan EUR in berekeningen (wel opslaan, niet omrekenen).
