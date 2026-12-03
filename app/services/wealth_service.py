@@ -1,8 +1,9 @@
 """Balances over time: per account on a given day and at the end of every month.
 
 A balance is known from the "balance after" of the last transaction up to that day.
-An account only counts from its first imported transaction onwards; accounts added
-by hand (without import) have no known balance.
+An account only counts from its first transaction onwards. Accounts added by hand
+(without import) get their balance from mirrored transfers and bookings entered by hand
+(see mirror_service); without any booking their balance is unknown.
 """
 
 from collections import defaultdict

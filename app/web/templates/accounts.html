@@ -38,8 +38,9 @@
             <button type="submit" class="button-secondary">Opslaan</button>
           </form>
           {% if account.is_manual %}
+          <a href="/rekeningen/{{ account.id }}" class="button button-secondary">Boekingen en rente</a>
           <form method="post" action="/rekeningen/{{ account.id }}/verwijderen" class="inline-form"
-                onsubmit="return confirm('Rekening {{ account.account_number }} verwijderen? Overboekingen ernaartoe tellen dan weer als inkomsten of uitgaven.');">
+                onsubmit="return confirm('Rekening {{ account.account_number }} verwijderen? De gespiegelde overboekingen en met de hand ingevoerde boekingen (rente) verdwijnen, en overboekingen ernaartoe tellen weer als inkomsten of uitgaven.');">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
           {% endif %}
@@ -49,7 +50,8 @@
     </tbody>
   </table>
   </div>
-  <p class="muted small">Saldo is het saldo na de laatste geïmporteerde transactie. Bij rekeningen zonder import is het saldo onbekend.</p>
+  <p class="muted small">Saldo is het saldo na de laatste geïmporteerde transactie. Bij rekeningen zonder import is het de som van
+    de gespiegelde overboekingen en de boekingen die je zelf toevoegt (zoals rente); kies daarvoor "Boekingen en rente".</p>
   {% else %}
   <p class="muted">Nog geen rekeningen. Importeer een bankbestand of voeg hieronder een eigen rekening toe.</p>
   {% endif %}
@@ -58,7 +60,8 @@
 <section class="panel">
   <h2>Eigen rekening toevoegen (zonder import)</h2>
   <p class="muted">Voor rekeningen waarvan je geen bestand kunt importeren, zoals sparen of een deposito bij een andere bank.
-    Overboekingen van en naar deze rekening tellen daarna als interne overboeking, ook in het verleden.</p>
+    Overboekingen van en naar deze rekening tellen daarna als interne overboeking, ook in het verleden, en worden op deze
+    rekening gespiegeld zodat het saldo bekend is. Rente voeg je daarna zelf toe.</p>
   <form method="post" action="/rekeningen" class="filter-row">
     <label class="grow">Rekeningnummer (IBAN) <input type="text" name="account_number" required autocomplete="off"></label>
     <label>Soort {{ type_select("savings") }}</label>

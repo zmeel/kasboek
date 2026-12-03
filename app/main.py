@@ -4,10 +4,12 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.formparsers import MultiPartParser
 
 from app.config import BYTES_PER_MB, Settings, load_settings
 from app.db.session import create_db_engine, create_session_factory
+from app.services.transfer_service import mark_internal_transfers
 from app.web.routes import (
     accounts,
     bulk,
@@ -15,12 +17,24 @@ from app.web.routes import (
     home,
     imports,
     labels,
+    manual_accounts,
     statistics,
     transactions,
 )
 from app.web.upload_store import PendingUploadStore
 
 STATIC_DIR = Path(__file__).parent / "web" / "static"
+ROUTE_MODULES = (
+    health,
+    home,
+    imports,
+    bulk,
+    transactions,
+    labels,
+    statistics,
+    accounts,
+    manual_accounts,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,11 +44,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Kasboek", docs_url=None, redoc_url=None)
     app.state.settings = settings
     app.state.session_factory = create_session_factory(create_db_engine(settings.db_path))
+    refresh_derived_data(app.state.session_factory)
     app.state.upload_store = PendingUploadStore()
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-    for module in (health, home, imports, bulk, transactions, labels, statistics, accounts):
+    for module in ROUTE_MODULES:
         app.include_router(module.router)
     return app
+
+
+def refresh_derived_data(session_factory: sessionmaker[Session]) -> None:
+    """Recompute internal transfers and mirror bookings, so an upgraded database is complete
+    right away (for example mirrors of manual accounts that existed before mirrors did)."""
+    with session_factory() as session:
+        mark_internal_transfers(session)
+        session.commit()
 
 
 def keep_uploads_in_memory(settings: Settings) -> None:

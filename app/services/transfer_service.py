@@ -4,6 +4,7 @@ from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Account, Transaction
+from app.services.mirror_service import sync_manual_accounts
 
 
 def mark_internal_transfers(session: Session) -> None:
@@ -11,6 +12,7 @@ def mark_internal_transfers(session: Session) -> None:
 
     A transaction is internal when its counterparty account is one of the own accounts.
     Running this after every import makes the result independent of import order.
+    Afterwards the mirror bookings on manual accounts follow the new flags.
     """
     own_accounts = select(Account.account_number).where(Account.is_own)
     is_internal = case((Transaction.counterparty_account.in_(own_accounts), True), else_=False)
@@ -19,6 +21,7 @@ def mark_internal_transfers(session: Session) -> None:
         .where(Transaction.is_internal_transfer_manual.is_(False))
         .values(is_internal_transfer=is_internal)
     )
+    sync_manual_accounts(session)
 
 
 def set_internal_transfer(session: Session, transaction_id: int, is_internal: bool) -> None:
@@ -28,4 +31,5 @@ def set_internal_transfer(session: Session, transaction_id: int, is_internal: bo
         .where(Transaction.id == transaction_id)
         .values(is_internal_transfer=is_internal, is_internal_transfer_manual=True)
     )
+    sync_manual_accounts(session)
     session.commit()

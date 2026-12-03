@@ -64,3 +64,37 @@ def insert_version_1_rows(connection: Connection) -> None:
         )
     for statement in statements:
         connection.execute(text(statement))
+
+
+def test_downgrade_from_version_4_removes_mirrors_and_manual_bookings(tmp_path: Path) -> None:
+    db_path = tmp_path / "old.db"
+    command.upgrade(alembic_config(db_path), "0001")
+    engine = create_db_engine(db_path)
+    with engine.begin() as connection:
+        insert_version_1_rows(connection)
+    command.upgrade(alembic_config(db_path), "head")
+    with engine.begin() as connection:
+        insert_version_4_rows(connection)
+    command.downgrade(alembic_config(db_path), "0003")
+    with engine.connect() as connection:
+        remaining = connection.execute(text("SELECT id FROM transactions ORDER BY id")).all()
+        violations = connection.execute(text("PRAGMA foreign_key_check")).all()
+    engine.dispose()
+    assert ([row.id for row in remaining], violations) == ([1, 2], [])
+
+
+def insert_version_4_rows(connection: Connection) -> None:
+    """A manual account with a mirror of transaction 1 and an interest booking."""
+    statements = [
+        "INSERT INTO accounts (id, institution, account_number, account_type, is_manual,"
+        " created_at) VALUES (2, 'NN', 'NL00TEST0000000002', 'savings', 1, '2026-01-01')",
+        "INSERT INTO transactions (id, account_id, import_batch_id, booking_date, amount_cents,"
+        " currency, fingerprint, raw_data, origin, mirror_of_id, created_at)"
+        " VALUES (3, 2, 1, '2026-01-15', 100, 'EUR', 'mirror:1', '{}', 'mirror', 1,"
+        " '2026-01-01')",
+        "INSERT INTO transactions (id, account_id, booking_date, amount_cents, currency,"
+        " fingerprint, raw_data, origin, created_at)"
+        " VALUES (4, 2, '2026-01-31', 5, 'EUR', 'manual:x', '{}', 'manual', '2026-01-01')",
+    ]
+    for statement in statements:
+        connection.execute(text(statement))

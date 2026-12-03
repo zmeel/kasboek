@@ -103,7 +103,8 @@ h2 { font-size: 1.125rem; margin-top: 0; }
 .notice-error { border-color: var(--expense); color: var(--expense); }
 .notice-success { border-color: var(--income); color: var(--income); }
 
-button {
+button, .button {
+  display: inline-block;
   padding: 0.5rem 1rem;
   border: 1px solid var(--accent);
   border-radius: 6px;
@@ -111,6 +112,8 @@ button {
   color: var(--surface);
   font: inherit;
   cursor: pointer;
+  text-align: center;
+  text-decoration: none;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .button-danger { background: transparent; color: var(--expense); border-color: var(--expense); padding: 0.25rem 0.75rem; }

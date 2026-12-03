@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import ImportBatch, Label, Transaction, TransactionLabel
+from app.db.models import ORIGIN_IMPORT, ImportBatch, Label, Transaction, TransactionLabel
 from app.db.queries import TransactionFilter, filter_conditions
 from app.services.account_service import AccountOverview, account_overviews
 from app.services.period import Period
@@ -225,6 +225,7 @@ def last_import_dates(session: Session) -> dict[int, datetime]:
     query = (
         select(Transaction.account_id, func.max(ImportBatch.imported_at))
         .join(ImportBatch, ImportBatch.id == Transaction.import_batch_id)
+        .where(Transaction.origin == ORIGIN_IMPORT)
         .group_by(Transaction.account_id)
     )
     return {account_id: imported_at for account_id, imported_at in session.execute(query)}

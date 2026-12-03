@@ -132,7 +132,7 @@
 <section class="panel">
   <h2>Vermogensverloop</h2>
   {% if dashboard.wealth_series.lines %}
-  <p class="muted small">Saldo aan het eind van iedere maand. Een rekening telt mee vanaf de eerste geïmporteerde transactie.</p>
+  <p class="muted small">Saldo aan het eind van iedere maand. Een rekening telt mee vanaf zijn eerste transactie; rekeningen zonder import via gespiegelde overboekingen en rente.</p>
   <div class="chart-box">
     <canvas data-chart="wealth-data" role="img" aria-label="Lijngrafiek van het saldo per rekening en in totaal aan het eind van iedere maand. De tabel eronder bevat dezelfde cijfers."></canvas>
   </div>
@@ -242,7 +242,7 @@
     </tbody>
   </table>
   </div>
-  <p class="muted small">Saldo na de laatste geïmporteerde transactie. <a href="/rekeningen">Rekeningen beheren</a></p>
+  <p class="muted small">Saldo na de laatste transactie (zonder import: som van gespiegelde overboekingen en rente). <a href="/rekeningen">Rekeningen beheren</a></p>
 </section>
 {% endif %}
 {% endblock %}

@@ -31,8 +31,8 @@ def test_mark_suggestion_as_own_account(client: TestClient, session: Session) ->
     response = client.post("/rekeningen", data=form)
     assert "2 transacties zijn nu een interne overboeking" in response.text
     session.expire_all()
-    flags = session.scalars(select(Transaction.is_internal_transfer)).all()
-    assert flags == [True, True]
+    rows = session.execute(select(Transaction.origin, Transaction.is_internal_transfer)).all()
+    assert sorted(rows) == [("import", True), ("import", True), ("mirror", True), ("mirror", True)]
 
 
 def test_invalid_iban_shows_error(client: TestClient) -> None:

@@ -293,7 +293,7 @@ import_batches (
 transactions (
   id                    INTEGER PRIMARY KEY,
   account_id            INTEGER NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
-  import_batch_id       INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+  import_batch_id       INTEGER REFERENCES import_batches(id) ON DELETE CASCADE,  -- leeg bij handmatige boeking
   booking_date          TEXT NOT NULL,          -- ISO 'YYYY-MM-DD'
   amount_cents          INTEGER NOT NULL,       -- met teken
   currency              TEXT NOT NULL,
@@ -308,10 +308,13 @@ transactions (
   is_internal_transfer  INTEGER NOT NULL DEFAULT 0,
   is_internal_transfer_manual INTEGER NOT NULL DEFAULT 0,  -- door gebruiker gezet: detectie blijft eraf
   fingerprint           TEXT NOT NULL,
-  raw_data              TEXT NOT NULL,          -- JSON van de originele CSV-regel
+  raw_data              TEXT NOT NULL,          -- JSON van de originele CSV-regel ('{}' als die er niet is)
+  origin                TEXT NOT NULL DEFAULT 'import'
+                        CHECK (origin IN ('import','mirror','manual')),  -- herkomst, zie §4.3
+  mirror_of_id          INTEGER REFERENCES transactions(id) ON DELETE CASCADE,  -- origineel van een spiegelboeking
   UNIQUE (account_id, fingerprint)
 )
--- indexen: (account_id, booking_date), (booking_date), (counterparty_account), (amount_cents)
+-- indexen: (account_id, booking_date), (booking_date), (counterparty_account), (amount_cents), (mirror_of_id)
 
 labels (
   id           INTEGER PRIMARY KEY,
@@ -379,8 +382,33 @@ Geld van betaalrekening naar eigen spaarrekening is **geen** uitgave of inkomen.
 - De gebruiker kan de markering handmatig aan- en uitzetten; dan wordt
   `is_internal_transfer_manual` gezet en slaat de automatische detectie die transactie over.
 - Later, voor banken die het eigen rekeningnummer nergens vermelden: koppelen aan de
-  **spiegelboeking** (zelfde bedrag met tegengesteld teken op een andere eigen rekening,
+  tegenboeking (zelfde bedrag met tegengesteld teken op een andere eigen rekening,
   zelfde of aangrenzende dag). Voor ING niet nodig.
+
+### 4.3 Rekeningen zonder import: spiegelboekingen en rente
+
+Een handmatige rekening (§4.2) krijgt zijn boekingen en saldo uit twee bronnen:
+
+- **Spiegelboekingen** (`origin = 'mirror'`): elke interne overboeking van een
+  geïmporteerde rekening naar of van de handmatige rekening krijgt op die rekening een
+  boeking met tegengesteld bedrag, `mirror_of_id` = het origineel, dezelfde
+  `import_batch_id` (terugdraaien van de import ruimt hem op) en
+  `fingerprint = 'mirror:<id>'`. Spiegels zijn afgeleid: `mirror_service.sync_manual_accounts`
+  voegt ontbrekende toe en verwijdert spiegels waarvan het origineel niet meer intern is of
+  niet meer naar die rekening gaat. Het draait aan het eind van iedere detectie (§4.2), bij
+  het handmatig omzetten van de markering, en één keer bij het starten van de app (zodat
+  een bijgewerkte database meteen klopt). Een spiegel is altijd intern; de markering wordt
+  bij het origineel gewijzigd.
+- **Handmatige boekingen** (`origin = 'manual'`, zonder import): bijvoorbeeld rente,
+  ingevoerd op de pagina van de rekening (`/rekeningen/{id}`). Een handmatige boeking telt
+  als inkomsten (negatief bedrag: uitgaven), tenzij de gebruiker hem als interne overboeking
+  markeert. Alleen handmatige boekingen zijn daar te verwijderen.
+- Na iedere wijziging wordt `balance_after_cents` van alle boekingen van handmatige
+  rekeningen herberekend als lopende som (volgorde: datum, dan id). Zo telt de rekening mee
+  in saldo en vermogen vanaf de eerste boeking.
+- Verwijderen van een handmatige rekening verwijdert ook zijn spiegels en handmatige
+  boekingen.
+- Geld dat al op de rekening stond vóór de oudste import ontbreekt in het berekende saldo.
 
 ---
 
@@ -456,7 +484,7 @@ Tenzij anders vermeld: **interne overboekingen tellen niet mee.**
 | Uitgaven       | som van negatieve bedragen (weergegeven als positief getal)       |
 | Netto resultaat| inkomsten − uitgaven                                              |
 | Spaarquote     | netto resultaat / inkomsten (alleen als inkomsten > 0)            |
-| Saldo rekening | `balance_after_cents` van de laatste transactie per rekening      |
+| Saldo rekening | `balance_after_cents` van de laatste transactie per rekening (bij handmatige rekeningen de lopende som, §4.3) |
 | Vermogen       | som van de saldi van alle eigen rekeningen                        |
 | Labeltotaal    | **netto** som per label (een terugbetaling verlaagt de uitgaven van dat label) |
 
@@ -564,7 +592,7 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 | Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
 | Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen, regels   |
 | Statistieken  | §6.3                                                                   |
-| Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2) |
+| Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2); per handmatige rekening een pagina met boekingen en rente (§4.3) |
 | Beheer        | database-backup downloaden                                             |
 
 Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.

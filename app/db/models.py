@@ -23,6 +23,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 DEFAULT_CURRENCY = "EUR"
 DEFAULT_LABEL_COLOR = "#888888"
 LABEL_SOURCES = ("manual", "bulk", "rule")
+# Where a transaction comes from: a bank file, a mirror of a transfer, or entered by hand.
+ORIGIN_IMPORT = "import"
+ORIGIN_MIRROR = "mirror"
+ORIGIN_MANUAL = "manual"
+TRANSACTION_ORIGINS = (ORIGIN_IMPORT, ORIGIN_MIRROR, ORIGIN_MANUAL)
 
 # Explicit constraint names keep Alembic migrations predictable on SQLite.
 NAMING_CONVENTION = {
@@ -96,11 +101,13 @@ class Transaction(Base):
     __table_args__ = (
         UniqueConstraint("account_id", "fingerprint"),
         Index("ix_transactions_account_id_booking_date", "account_id", "booking_date"),
+        CheckConstraint(f"origin IN {TRANSACTION_ORIGINS}", name="valid_origin"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
-    import_batch_id: Mapped[int] = mapped_column(
+    # Empty for manual bookings; a mirror shares the batch of its original.
+    import_batch_id: Mapped[int | None] = mapped_column(
         ForeignKey("import_batches.id", ondelete="CASCADE"), index=True
     )
     booking_date: Mapped[date] = mapped_column(Date, index=True)
@@ -118,10 +125,14 @@ class Transaction(Base):
     is_internal_transfer_manual: Mapped[bool] = mapped_column(server_default=false())
     fingerprint: Mapped[str] = mapped_column(String(64))
     raw_data: Mapped[str] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(Text, server_default=ORIGIN_IMPORT)
+    mirror_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
     account: Mapped[Account] = relationship(back_populates="transactions")
-    import_batch: Mapped[ImportBatch] = relationship(back_populates="transactions")
+    import_batch: Mapped[ImportBatch | None] = relationship(back_populates="transactions")
     label_links: Mapped[list["TransactionLabel"]] = relationship(
         back_populates="transaction", cascade="all, delete-orphan", passive_deletes=True
     )

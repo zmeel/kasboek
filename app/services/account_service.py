@@ -6,7 +6,7 @@ from datetime import date
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, Transaction
+from app.db.models import ORIGIN_MIRROR, Account, Transaction
 from app.iban import bank_name, has_valid_checksum, looks_like_iban
 from app.importers.fields import normalize_account_number
 from app.services.transfer_service import mark_internal_transfers
@@ -125,10 +125,12 @@ def update_account(session: Session, account_id: int, name: str | None, account_
 
 
 def delete_manual_account(session: Session, account_id: int) -> None:
-    """Remove an account that was added by hand; its transfers count again."""
+    """Remove an account that was added by hand, with its mirrors and manual bookings;
+    its transfers count again."""
     account = require_account(session, account_id)
     if not account.is_manual:
         raise AccountError("Alleen met de hand toegevoegde rekeningen kunnen hier weg.")
+    session.execute(delete(Transaction).where(Transaction.account_id == account_id))
     session.execute(delete(Account).where(Account.id == account_id))
     mark_internal_transfers(session)
     session.commit()
@@ -199,8 +201,10 @@ def require_account(session: Session, account_id: int) -> Account:
 
 
 def internal_transfer_count(session: Session) -> int:
-    """Number of transactions currently marked as internal transfer."""
-    query = select(func.count()).where(Transaction.is_internal_transfer.is_(True))
+    """Number of transactions currently marked as internal transfer (mirrors excluded)."""
+    query = select(func.count()).where(
+        Transaction.is_internal_transfer.is_(True), Transaction.origin != ORIGIN_MIRROR
+    )
     return session.scalar(query) or 0
 
 

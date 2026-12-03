@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount %}
+{% block title %}{{ account.display_name }} · Kasboek{% endblock %}
+{% block content %}
+<p><a href="/rekeningen">← Rekeningen</a></p>
+<h1>{{ account.display_name }}</h1>
+<p class="muted">{{ account.account_number }} · {{ account.institution }} · zonder import</p>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="tiles tiles-wide" aria-label="Kerncijfers">
+  <div class="tile">
+    <span class="tile-label">Saldo</span>
+    <span class="tile-value">{{ summary.balance_cents | euro }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Gestort (overboekingen)</span>
+    <span class="tile-value">{{ summary.deposited_cents | euro }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Opgenomen (overboekingen)</span>
+    <span class="tile-value">{{ (-summary.withdrawn_cents) | euro }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile-label">Met de hand geboekt (rente)</span>
+    <span class="tile-value">{{ summary.entered_cents | euro }}</span>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Rente of andere boeking toevoegen</h2>
+  <p class="muted">Een boeking die je hier toevoegt telt mee als inkomsten (of als uitgaven als het bedrag negatief is),
+    en verandert het saldo van deze rekening. Gebruik een negatief bedrag voor kosten.</p>
+  <form method="post" action="/rekeningen/{{ account.id }}/boekingen" class="filter-row">
+    <label>Datum <input type="date" name="booking_date" value="{{ form.booking_date }}" required></label>
+    <label>Bedrag <input type="text" name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="12,34" required></label>
+    <label class="grow">Omschrijving <input type="text" name="description" value="{{ form.description or '' }}" placeholder="Rente"></label>
+    <div class="actions"><button type="submit">Toevoegen</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Boekingen</h2>
+  {% if bookings %}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Datum</th><th>Omschrijving</th><th>Herkomst</th><th class="num">Bedrag</th><th class="num">Saldo</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for booking in bookings %}
+      <tr>
+        <td class="nowrap">{{ booking.booking_date | dutch_date }}</td>
+        <td><a href="/transacties/{{ booking.id }}">{{ booking.description or booking.counterparty_name or "–" }}</a></td>
+        <td class="small">
+          {% if booking.origin == "mirror" %}Overboeking {{ "van" if booking.amount_cents > 0 else "naar" }} {{ booking.counterparty_name }}
+          {% else %}Met de hand{% endif %}
+        </td>
+        <td class="num nowrap">{{ amount(booking.amount_cents) }}</td>
+        <td class="num nowrap">{{ booking.balance_after_cents | euro if booking.balance_after_cents is not none else "–" }}</td>
+        <td>
+          {% if booking.origin == "manual" %}
+          <form method="post" action="/rekeningen/{{ account.id }}/boekingen/{{ booking.id }}/verwijderen" class="inline-form"
+                onsubmit="return confirm('Deze boeking verwijderen?');">
+            <button type="submit" class="button-danger">Verwijderen</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nog geen boekingen. Overboekingen van je geïmporteerde rekeningen naar {{ account.account_number }} verschijnen hier vanzelf.</p>
+  {% endif %}
+  <p class="muted small">Overboekingen naar en van deze rekening worden automatisch gespiegeld vanuit je geïmporteerde rekeningen.
+    Ze tellen niet mee als inkomsten of uitgaven. Het saldo is de som van alle boekingen; staat er al geld op de rekening van
+    vóór je oudste import, dan ontbreekt dat bedrag.</p>
+</section>
+{% endblock %}
