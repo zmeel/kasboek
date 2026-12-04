@@ -10,14 +10,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import ColumnElement, case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from app.db.models import ORIGIN_IMPORT, ImportBatch, Label, Transaction, TransactionLabel
+from app.db.models import ORIGIN_IMPORT, ImportBatch, Label, Transaction
 from app.db.queries import TransactionFilter, filter_conditions
 from app.services.account_service import AccountOverview, account_overviews
 from app.services.period import Period
 from app.services.search_service import calculate_totals
-from app.services.statistics.common import several_labels_count
 from app.services.wealth_service import Wealth, WealthSeries, month_end_balances, wealth_on
 
 TOP_LIST_SIZE = 10
@@ -62,7 +61,7 @@ class MonthTotals:
 
 @dataclass(frozen=True)
 class LabelTotal:
-    """Net expenses of one label in the period (refunds lower them)."""
+    """Net expenses of one main label (with its sublabels) in the period; refunds lower them."""
 
     label: Label
     expense_cents: int
@@ -98,7 +97,6 @@ class Dashboard:
     months: list[MonthTotals]
     wealth_series: WealthSeries
     top_labels: list[LabelTotal]
-    label_overlap: int
     top_counterparties: list[CounterpartyTotal]
     unlabeled_count: int
     accounts: list[AccountRow]
@@ -107,7 +105,6 @@ class Dashboard:
 def build_dashboard(session: Session, period: Period, today: date) -> Dashboard:
     """Collect the overview of the period."""
     previous = period.previous()
-    top_labels = top_expense_labels(session, period)
     return Dashboard(
         period=period,
         current=period_summary(session, period),
@@ -116,8 +113,7 @@ def build_dashboard(session: Session, period: Period, today: date) -> Dashboard:
         previous_wealth=wealth_on(session, previous.end),
         months=monthly_totals(session, period),
         wealth_series=month_end_balances(session, period.months, period.end),
-        top_labels=top_labels,
-        label_overlap=overlap_count(session, period, [item.label.id for item in top_labels]),
+        top_labels=top_expense_labels(session, period),
         top_counterparties=top_counterparties(session, period),
         unlabeled_count=unlabeled_count(session, period),
         accounts=account_rows(session),
@@ -170,24 +166,21 @@ def sum_where(condition: ColumnElement[bool]) -> ColumnElement[int]:
 
 
 def top_expense_labels(session: Session, period: Period) -> list[LabelTotal]:
-    """Labels with the highest net expenses in the period."""
+    """Main labels (with their sublabels) with the highest net expenses in the period."""
     total = func.sum(Transaction.amount_cents)
+    main_label = aliased(Label)
     query = (
-        select(Label, total, func.count(Transaction.id))
-        .join(TransactionLabel, TransactionLabel.label_id == Label.id)
-        .join(Transaction, Transaction.id == TransactionLabel.transaction_id)
+        select(main_label, total, func.count(Transaction.id))
+        .select_from(Transaction)
+        .join(Label, Label.id == Transaction.label_id)
+        .join(main_label, main_label.id == func.coalesce(Label.parent_id, Label.id))
         .where(*filter_conditions(period_filter(period)))
-        .group_by(Label.id)
+        .group_by(main_label.id)
         .having(total < 0)
-        .order_by(total, Label.name)
+        .order_by(total, main_label.name)
         .limit(TOP_LIST_SIZE)
     )
     return [LabelTotal(label, -cents, count) for label, cents, count in session.execute(query)]
-
-
-def overlap_count(session: Session, period: Period, label_ids: list[int]) -> int:
-    """How many transactions in the period have more than one of these labels."""
-    return several_labels_count(session, period_filter(period), label_ids)
 
 
 def top_counterparties(session: Session, period: Period) -> list[CounterpartyTotal]:

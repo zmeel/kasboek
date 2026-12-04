@@ -2,21 +2,29 @@
 {% from "_macros.html" import amount, label_chip %}
 {% block title %}Labels · Kasboek{% endblock %}
 {% block content %}
-<h1>Labels</h1>
-<p><a href="/regels">Labelregels</a>: labels automatisch toekennen bij iedere import.</p>
+<h1>Labels en tags</h1>
+<p>Een transactie heeft <strong>één label</strong>: de categorie, bijvoorbeeld "Hypotheek" onder hoofdlabel "Vaste lasten".
+  Een hoofdlabel telt de bedragen van zijn sublabels mee, dus niets telt dubbel.
+  Daarnaast kan een transactie <strong>zoveel tags</strong> hebben als je wilt, bijvoorbeeld "Vakantie 2026"; tags mogen overlappen.</p>
+<p><a href="/regels">Labelregels</a>: labels en tags automatisch toekennen bij iedere import.</p>
 
 {% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
 {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
 
 <section class="panel">
-  <h2>Nieuw label</h2>
+  <h2>Nieuw label of nieuwe tag</h2>
   <form method="post" action="/labels" class="filter-row">
+    <fieldset class="inline-choices">
+      <legend>Soort</legend>
+      <label class="check"><input type="radio" name="kind" value="label" {% if data.kind != "tag" %}checked{% endif %}> label</label>
+      <label class="check"><input type="radio" name="kind" value="tag" {% if data.kind == "tag" %}checked{% endif %}> tag</label>
+    </fieldset>
     <label class="grow">Naam <input type="text" name="name" value="{{ data.name }}" maxlength="60" required></label>
     <label>Kleur <input type="color" name="color" value="{{ data.color }}"></label>
-    <label>Valt onder
+    <label>Valt onder <span class="muted small">(alleen voor labels)</span>
       <select name="parent_id">
         <option value="">— (hoofdlabel)</option>
-        {% for item in labels %}<option value="{{ item.label.id }}" {% if item.label.id == data.parent_id %}selected{% endif %}>{{ item.path }}</option>{% endfor %}
+        {% for item in main_labels %}<option value="{{ item.label.id }}" {% if item.label.id == data.parent_id %}selected{% endif %}>{{ item.label.name }}</option>{% endfor %}
       </select>
     </label>
     <label class="grow">Omschrijving <input type="text" name="description" value="{{ data.description or '' }}"></label>
@@ -25,18 +33,18 @@
 </section>
 
 <section class="panel">
-  <h2>Alle labels</h2>
+  <h2>Labels</h2>
   {% if labels %}
-  <p class="muted small">Een transactie kan meerdere labels hebben; de totalen van verschillende labels kunnen dus overlappen.</p>
   <div class="table-scroll">
   <table>
     <thead><tr><th>Label</th><th class="num">Transacties</th><th class="num">Netto totaal</th><th></th></tr></thead>
     <tbody>
       {% for item in labels %}
       <tr>
-        <td>{{ label_chip(item.label, item.path) }}{% if item.label.parent_id %} <span class="muted small">{{ item.path }}</span>{% endif %}
+        <td class="{{ 'sublabel' if item.is_sublabel }}">{{ label_chip(item.label) }}
+          {% if not item.is_sublabel and item.label.children %}<span class="muted small">incl. sublabels</span>{% endif %}
           {% if item.label.description %}<div class="muted small">{{ item.label.description }}</div>{% endif %}</td>
-        <td class="num"><a href="/transacties?label={{ item.label.id }}">{{ item.transaction_count }}</a></td>
+        <td class="num"><a href="/transacties?label={{ item.label.id }}">{{ item.transaction_count | thousands }}</a></td>
         <td class="num">{{ amount(item.total_cents) }}</td>
         <td><a href="/labels/{{ item.label.id }}">Bewerken</a></td>
       </tr>
@@ -48,4 +56,31 @@
   <p class="muted">Nog geen labels. Maak er hierboven een aan, of label direct vanuit Transacties.</p>
   {% endif %}
 </section>
+
+<section class="panel">
+  <h2>Tags</h2>
+  {% if tags %}
+  <p class="muted small">Een transactie kan meerdere tags hebben; de totalen van tags kunnen dus overlappen.</p>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Tag</th><th class="num">Transacties</th><th class="num">Netto totaal</th><th></th></tr></thead>
+    <tbody>
+      {% for item in tags %}
+      <tr>
+        <td>{{ label_chip(item.label) }}
+          {% if item.label.description %}<div class="muted small">{{ item.label.description }}</div>{% endif %}</td>
+        <td class="num"><a href="/transacties?tag={{ item.label.id }}">{{ item.transaction_count | thousands }}</a></td>
+        <td class="num">{{ amount(item.total_cents) }}</td>
+        <td><a href="/labels/{{ item.label.id }}">Bewerken</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nog geen tags.</p>
+  {% endif %}
+</section>
+
+<p class="muted small">Opnieuw beginnen? Onder <a href="/beheer">Beheer</a> kun je alle labels, tags en regels in één keer verwijderen.</p>
 {% endblock %}

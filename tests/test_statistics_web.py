@@ -15,7 +15,7 @@ from app.db.models import Label
 from app.db.queries import TransactionFilter
 from app.services.period import Period, PeriodChoice
 from app.services.statistics.common import Measure, in_period
-from app.services.statistics.labels import LabelMonths, LabelsPerMonth
+from app.services.statistics.labels import LabelGroup, LabelMonths, LabelsPerMonth
 from app.services.statistics.patterns import AmountBin
 from app.web.statistics_charts import bin_label, bin_link, labels_month_chart
 from app.web.statistics_params import Selection, View, read_selection
@@ -197,10 +197,10 @@ def test_stacked_chart_folds_small_labels_into_other() -> None:
     selection = selection_for(QUARTER)
     months = selection.period.months
     rows = [
-        LabelMonths(Label(id=number, name=f"L{number}"), [100 - number, 0, 0])
+        LabelMonths(LabelGroup(Label(id=number, name=f"L{number}")), [100 - number, 0, 0])
         for number in range(9)
     ]
-    data = labels_month_chart(LabelsPerMonth(months, rows, 0), selection)
+    data = labels_month_chart(LabelsPerMonth(months, rows), selection)
     names = [item["name"] for item in data["datasets"]]
     assert names == ["L0", "L1", "L2", "L3", "L4", "L5", "Overige labels"]
     assert data["datasets"][-1]["values"] == [94 + 93 + 92, 0, 0]
@@ -209,8 +209,8 @@ def test_stacked_chart_folds_small_labels_into_other() -> None:
 
 def test_label_segment_links_to_that_label_and_month() -> None:
     selection = selection_for(QUARTER)
-    rows = [LabelMonths(Label(id=7, name="Wonen"), [100, 0, 0])]
-    data = labels_month_chart(LabelsPerMonth(selection.period.months, rows, 0), selection)
+    rows = [LabelMonths(LabelGroup(Label(id=7, name="Wonen")), [100, 0, 0])]
+    data = labels_month_chart(LabelsPerMonth(selection.period.months, rows), selection)
     params = query_of(data["links"][0][1])
     assert (params["label"], params["van"], params["tot"]) == (
         ["7"],
@@ -257,3 +257,24 @@ def test_in_period_ignores_transfers_and_sets_dates() -> None:
         False,
     )
     assert Measure("inkomsten").sign == 1
+
+
+def test_main_label_links_to_its_sublabels(client: TestClient, session: Session) -> None:
+    home = make_label(session, "Wonen")
+    rent = make_label(session, "Huur", parent=home)
+    attach(
+        session, make_transaction(session, booking_date=date(2026, 1, 5), amount_cents=-900), rent
+    )
+    attach(
+        session, make_transaction(session, booking_date=date(2026, 1, 6), amount_cents=-100), home
+    )
+    session.commit()
+    overview = client.get(f"/statistieken?weergave=verdeling&{QUARTER}").text
+    split = re.search(r'href="([^"]+)">per sublabel</a>', overview)
+    assert split is not None
+    assert query_of(split.group(1).replace("&amp;", "&"))["label"] == [str(home.id)]
+    detail = client.get(split.group(1).replace("&amp;", "&")).text
+    own_part = re.search(r'href="([^"]+)">Wonen \(overig\)</a>', detail)
+    assert own_part is not None
+    params = query_of(own_part.group(1).replace("&amp;", "&"))
+    assert (params["label"], params["niet_label"]) == ([str(home.id)], [str(rent.id)])

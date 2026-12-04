@@ -8,7 +8,7 @@ from enum import StrEnum
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Transaction, TransactionLabel
+from app.db.models import Transaction
 from app.db.queries import TransactionFilter, filter_conditions
 from app.services.period import Period
 
@@ -69,10 +69,10 @@ def booking_month() -> ColumnElement[str]:
 def selection_sum(search: TransactionFilter, measure: Measure) -> ColumnElement[int]:
     """SUM for a whole selection (not per group).
 
-    About labels: net, like label totals. Otherwise only money in the measured direction,
-    as on the overview: salary is not a negative expense.
+    About labels or tags: net, like label totals. Otherwise only money in the measured
+    direction, as on the overview: salary is not a negative expense.
     """
-    if search.labels_any or search.labels_all:
+    if search.labels_any or search.tags_any or search.tags_all:
         return measured_sum(measure)
     return direction_sum(measure)
 
@@ -98,20 +98,6 @@ def data_months(session: Session) -> tuple[date, date] | None:
     if first is None or last is None:
         return None
     return first.replace(day=1), last.replace(day=1)
-
-
-def several_labels_count(
-    session: Session, search: TransactionFilter, label_ids: list[int] | None = None
-) -> int:
-    """Matching transactions with more than one label (of the given labels, if given)."""
-    links = select(TransactionLabel.transaction_id)
-    if label_ids is not None:
-        links = links.where(TransactionLabel.label_id.in_(label_ids))
-    several = links.group_by(TransactionLabel.transaction_id).having(func.count() > 1)
-    query = select(func.count(Transaction.id)).where(
-        Transaction.id.in_(several), *filter_conditions(search)
-    )
-    return session.scalar(query) or 0
 
 
 def share(part: int, whole: int) -> Decimal | None:

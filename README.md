@@ -10,8 +10,10 @@ draait op je eigen computer of NAS: geen account, geen cloud, geen externe verbi
 
 - **Importeren** van ING-exports, met voorbeeld vooraf en zonder dubbele transacties bij
   overlappende bestanden. Een import is terug te draaien.
-- **Zoeken en labelen**: filteren op tekst, periode, bedrag, rekening, label en meer;
-  alle resultaten in één keer labelen. **Labelregels** labelen nieuwe imports automatisch.
+- **Zoeken en labelen**: filteren op tekst, periode, bedrag, rekening, label, tag en meer;
+  alle resultaten in één keer labelen. Iedere transactie heeft één **label** (hoofdlabel of
+  sublabel) en zoveel **tags** als je wilt. **Labelregels** labelen nieuwe imports
+  automatisch. Onder Beheer kun je alle labels in één keer verwijderen en opnieuw beginnen.
 - **Overzicht**: inkomsten, uitgaven, spaarquote en vermogen per periode, met grafieken.
 - **Statistieken**: per label, verdeling, trend, jaren vergelijken, tegenpartijen,
   terugkerende betalingen en patronen. Vanuit elke grafiek klik je door naar de transacties.

@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, Label, Transaction, TransactionLabel
+from app.db.models import KIND_TAG, Account, Label, Transaction, TransactionTag
 from app.importers.registry import UnknownFormatError
 from app.services.import_service import (
     AlreadyImportedError,
@@ -131,14 +131,15 @@ def test_deleting_a_batch_removes_transactions_labels_and_empty_accounts(session
     batch_id = import_fixture(session, SAVINGS)
     transaction = session.scalars(select(Transaction)).first()
     assert transaction is not None
-    label = Label(name="Sparen")
-    session.add(label)
+    label, tag = Label(name="Sparen"), Label(name="Buffer", kind=KIND_TAG)
+    session.add_all([label, tag])
     session.flush()
-    session.add(TransactionLabel(transaction_id=transaction.id, label_id=label.id, source="manual"))
+    transaction.label_id = label.id
+    session.add(TransactionTag(transaction_id=transaction.id, label_id=tag.id, source="manual"))
     session.commit()
     assert delete_import_batch(session, batch_id) is True
     assert transaction_count(session) == 0
-    assert session.scalars(select(TransactionLabel)).all() == []
+    assert session.scalars(select(TransactionTag)).all() == []
     assert session.scalars(select(Account)).all() == []
 
 

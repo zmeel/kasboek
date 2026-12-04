@@ -2,15 +2,9 @@
 <section class="panel">
   <h2>{{ measure_names[selection.measure] }} per label per maand</h2>
   {% if data.rows %}
-  <p class="muted small">Klik op een stuk van een staaf voor de transacties van dat label in die maand.</p>
+  <p class="muted small">Klik op een stuk van een staaf voor de transacties van dat label in die maand.
+    Een hoofdlabel telt zijn sublabels mee; met "per sublabel" zie je de verdeling daarbinnen.</p>
   {{ chart_canvas("labels-data", chart, "Gestapelde staafgrafiek van de " ~ measure_name ~ " per label per maand.") }}
-  {% if data.overlap %}
-  <p class="muted small">
-    {{ data.overlap | thousands }} {{ "transactie heeft" if data.overlap == 1 else "transacties hebben" }} meer dan
-    één label en {{ "telt" if data.overlap == 1 else "tellen" }} bij elk daarvan mee. De labels samen zijn daardoor
-    meer dan het werkelijke totaal in de onderste regel.
-  </p>
-  {% endif %}
   <details>
     <summary>Tabel</summary>
     <div class="table-scroll">
@@ -21,7 +15,8 @@
       <tbody>
         {% for row in data.rows %}
         <tr>
-          <th scope="row">{{ swatch(colors[loop.index0]) }}<a href="{{ label_link(selection, row.label) }}">{{ row.name }}</a></th>
+          <th scope="row">{{ swatch(colors[loop.index0]) }}<a href="{{ label_link(selection, row.group) }}">{{ row.name }}</a>
+            {% set split = sublabels_link(selection, row.group) %}{% if split %} <a class="small" href="{{ split }}">per sublabel</a>{% endif %}</th>
           {% for value in row["values"] %}<td class="num nowrap">{{ value | euro if value else "–" }}</td>{% endfor %}
           <td class="num nowrap"><strong>{{ row.total | euro }}</strong></td>
         </tr>

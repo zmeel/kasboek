@@ -22,7 +22,7 @@ from app.services.search_service import eager_loads
 DELIMITER = ";"
 BYTE_ORDER_MARK = "\ufeff"
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
-LABEL_SEPARATOR = ", "
+TAG_SEPARATOR = ", "
 ORIGIN_NAMES = {ORIGIN_MIRROR: "spiegelboeking", ORIGIN_MANUAL: "met de hand"}
 HEADER = [
     "Datum",
@@ -36,7 +36,8 @@ HEADER = [
     "Bedrag",
     "Valuta",
     "Saldo na mutatie",
-    "Labels",
+    "Label",
+    "Tags",
     "Interne overboeking",
     "Herkomst",
 ]
@@ -73,7 +74,8 @@ def transaction_cells(transaction: Transaction) -> list[str]:
         format_plain_amount(transaction.amount_cents),
         transaction.currency,
         format_plain_amount(balance) if balance is not None else "",
-        safe_text(label_names(transaction)),
+        safe_text(transaction.label.path if transaction.label else None),
+        safe_text(tag_names(transaction)),
         "ja" if transaction.is_internal_transfer else "nee",
         ORIGIN_NAMES.get(transaction.origin, ""),
     ]
@@ -93,10 +95,9 @@ def text_cells(transaction: Transaction) -> list[str]:
     return [safe_text(text) for text in texts]
 
 
-def label_names(transaction: Transaction) -> str:
-    """The labels of the transaction, alphabetically."""
-    names = sorted((link.label.name for link in transaction.label_links), key=str.lower)
-    return LABEL_SEPARATOR.join(names)
+def tag_names(transaction: Transaction) -> str:
+    """The tags of the transaction, alphabetically."""
+    return TAG_SEPARATOR.join(tag.name for tag in transaction.tags)
 
 
 def safe_text(text: str | None) -> str:

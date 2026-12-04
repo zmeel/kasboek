@@ -5,10 +5,10 @@ from datetime import date
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, select
+from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, Transaction, TransactionLabel
+from app.db.models import Account, Transaction
 from app.db.queries import LIKE_ESCAPE, escape_like
 
 
@@ -52,8 +52,7 @@ NAME = func.max(Transaction.counterparty_name)
 LAST_DATE = func.max(Transaction.booking_date)
 INCOME = func.sum(case((Transaction.amount_cents > 0, Transaction.amount_cents), else_=0))
 EXPENSES = func.sum(case((Transaction.amount_cents < 0, Transaction.amount_cents), else_=0))
-HAS_LABEL = exists().where(TransactionLabel.transaction_id == Transaction.id)
-UNLABELED = func.sum(case((~HAS_LABEL, 1), else_=0))
+UNLABELED = func.sum(case((Transaction.label_id.is_(None), 1), else_=0))
 ORDERINGS: dict[AccountSort, tuple[Any, ...]] = {
     AccountSort.COUNT: (COUNT.desc(),),
     AccountSort.NAME: (func.lower(NAME),),

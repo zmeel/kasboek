@@ -1,13 +1,13 @@
 """Chart data (for static/charts.js) of the statistics views, with links per bar or point."""
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
-from app.db.models import Label
 from app.money import format_plain_amount, group_thousands
 from app.services.period import end_of_month
 from app.services.statistics.common import MEASURE_NAMES, Measure
-from app.services.statistics.labels import Distribution, LabelMonths, LabelsPerMonth
+from app.services.statistics.labels import Distribution, LabelGroup, LabelMonths, LabelsPerMonth
 from app.services.statistics.patterns import AmountBin, WeekdayTotal
 from app.services.statistics.trends import MOVING_AVERAGE_MONTHS, Trend, YearValues
 from app.web.charts import (
@@ -20,7 +20,15 @@ from app.web.charts import (
     line,
     series_color,
 )
-from app.web.filter_params import AMOUNT_MAX, AMOUNT_MIN, DIRECTION, LABEL, UNLABELED, WEEKDAY
+from app.web.filter_params import (
+    AMOUNT_MAX,
+    AMOUNT_MIN,
+    DIRECTION,
+    LABEL,
+    UNLABELED,
+    WEEKDAY,
+    WITHOUT_LABEL,
+)
 from app.web.statistics_params import LABEL_KEYS, Selection
 from app.web.templating import MONTH_ABBREVIATIONS, WEEKDAY_ABBREVIATIONS, format_month
 
@@ -42,10 +50,26 @@ def month_bounds(month: date, selection: Selection) -> dict[str, str]:
     return {"van": start.isoformat(), "tot": end.isoformat()}
 
 
-def label_link(selection: Selection, label: Label | None, **extra: str) -> str:
-    """Transactions of one label (or without label) within the selection."""
-    chosen = {LABEL: str(label.id)} if label else {UNLABELED: "1"}
-    return selection.transactions_link(drop=LABEL_KEYS, **chosen, **extra)
+def label_link(selection: Selection, group: LabelGroup, **extra: str) -> str:
+    """Transactions of one label group (or without label) within the selection."""
+    label = group.label
+    if label is None:
+        return selection.transactions_link(drop=LABEL_KEYS, **{UNLABELED: "1"}, **extra)
+    pairs = [pair for pair in selection.filter_pairs if pair[0] not in LABEL_KEYS]
+    if group.own_only:
+        pairs += [(WITHOUT_LABEL, str(child.id)) for child in label.children]
+    narrowed = replace(selection, filter_pairs=pairs)
+    return narrowed.transactions_link(**{LABEL: str(label.id)}, **extra)
+
+
+def sublabels_link(selection: Selection, group: LabelGroup) -> str | None:
+    """The same statistics for only this main label, split over its sublabels (or None)."""
+    label = group.label
+    if label is None or group.own_only or not label.children:
+        return None
+    pairs = [pair for pair in selection.filter_pairs if pair[0] not in LABEL_KEYS]
+    narrowed = replace(selection, filter_pairs=[*pairs, (LABEL, str(label.id))])
+    return narrowed.page_link(selection.view)
 
 
 def labels_month_chart(data: LabelsPerMonth, selection: Selection) -> dict[str, Any]:
@@ -54,7 +78,7 @@ def labels_month_chart(data: LabelsPerMonth, selection: Selection) -> dict[str, 
     datasets = label_datasets(shown)
     links = [
         [
-            label_link(selection, row.label, **month_bounds(month, selection))
+            label_link(selection, row.group, **month_bounds(month, selection))
             for month in data.months
         ]
         for row in shown
@@ -99,7 +123,7 @@ def distribution_chart(data: Distribution, selection: Selection) -> dict[str, An
     items = data.items[:MAX_DISTRIBUTION_BARS]
     values = [item.value for item in items]
     dataset = bars(MEASURE_NAMES[selection.measure], values, measure_color(selection.measure))
-    links = [label_link(selection, item.label) for item in items]
+    links = [label_link(selection, item.group) for item in items]
     return chart([item.name for item in items], [dataset], links=links, layout="horizontal")
 
 

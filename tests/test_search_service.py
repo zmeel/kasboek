@@ -4,6 +4,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.db.models import KIND_TAG
 from app.db.queries import TransactionFilter
 from app.services.search_service import (
     PAGE_SIZE,
@@ -50,14 +51,17 @@ def test_empty_result_has_zero_totals(session: Session) -> None:
     assert (totals.count, totals.income_cents, totals.expense_cents) == (0, 0, 0)
 
 
-def test_get_transaction_loads_labels(session: Session) -> None:
+def test_get_transaction_loads_label_and_tags(session: Session) -> None:
     transaction = make_transaction(session)
-    attach(session, transaction, make_label(session, "Eten"))
+    attach(session, transaction, make_label(session, "Huur", parent=make_label(session, "Wonen")))
+    attach(session, transaction, make_label(session, "Vast", kind=KIND_TAG))
     session.commit()
     session.expunge_all()
     loaded = get_transaction(session, transaction.id)
     assert loaded is not None
-    assert [link.label.name for link in loaded.label_links] == ["Eten"]
+    session.expunge_all()
+    assert loaded.label is not None and loaded.label.path == "Wonen / Huur"
+    assert [tag.name for tag in loaded.tags] == ["Vast"]
 
 
 def test_internal_transfers_are_counted_but_not_income_or_expense(session: Session) -> None:

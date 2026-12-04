@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, ImportBatch, Label, Transaction, TransactionLabel
+from app.db.models import KIND_LABEL, Account, ImportBatch, Label, Transaction, TransactionTag
 
 _fingerprints = count()
 
@@ -60,17 +60,25 @@ def make_transaction(session: Session, **fields: Any) -> Transaction:
     return transaction
 
 
-def make_label(session: Session, name: str, parent: Label | None = None) -> Label:
-    """A new label."""
-    label = Label(name=name, parent_id=parent.id if parent else None)
+def make_label(
+    session: Session, name: str, parent: Label | None = None, kind: str = KIND_LABEL
+) -> Label:
+    """A new label (or tag, with kind)."""
+    label = Label(name=name, kind=kind, parent_id=parent.id if parent else None)
     session.add(label)
     session.flush()
     return label
 
 
 def attach(session: Session, transaction: Transaction, label: Label) -> None:
-    """Give the transaction the label."""
-    session.add(TransactionLabel(transaction_id=transaction.id, label_id=label.id, source="manual"))
+    """Give the transaction the label (replacing its label) or the tag."""
+    if label.is_tag:
+        session.add(
+            TransactionTag(transaction_id=transaction.id, label_id=label.id, source="manual")
+        )
+    else:
+        transaction.label_id = label.id
+        transaction.label_source = "manual"
     session.flush()
 
 

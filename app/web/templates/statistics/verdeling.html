@@ -5,12 +5,7 @@
   {% set bar_count = [data.items | length, 15] | min %}
   {{ chart_canvas("distribution-data", chart, "Liggende staafgrafiek van de " ~ measure_name ~ " per label, grootste eerst.", height=[8, bar_count * 2 + 3] | max) }}
   {% if data.items | length > 15 %}<p class="muted small">De grafiek toont de 15 grootste; de tabel toont alles.</p>{% endif %}
-  {% if data.overlap %}
-  <p class="muted small">
-    {{ data.overlap | thousands }} {{ "transactie heeft" if data.overlap == 1 else "transacties hebben" }} meer dan
-    één label; de aandelen tellen daardoor op tot meer dan 100%.
-  </p>
-  {% endif %}
+  <p class="muted small">Een hoofdlabel telt zijn sublabels mee; met "per sublabel" zie je de verdeling daarbinnen.</p>
   <details open>
     <summary>Tabel</summary>
     <div class="table-scroll">
@@ -19,7 +14,8 @@
       <tbody>
         {% for item in data.items %}
         <tr>
-          <td><a href="{{ label_link(selection, item.label) }}">{{ item.name }}</a></td>
+          <td><a href="{{ label_link(selection, item.group) }}">{{ item.name }}</a>
+            {% set split = sublabels_link(selection, item.group) %}{% if split %} <a class="small" href="{{ split }}">per sublabel</a>{% endif %}</td>
           <td class="num">{{ item.count | thousands }}</td>
           <td class="num nowrap">{{ item.value | euro }}</td>
           <td class="num">{{ item.share | percent if item.share is not none else "–" }}</td>

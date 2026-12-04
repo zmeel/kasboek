@@ -1,5 +1,5 @@
 {% from "_macros.html" import amount, chart_canvas %}
-{% set chosen = labels | selectattr("label.id", "in", search.labels_any + search.labels_all) | map(attribute="label.name") | list %}
+{% set chosen = labels | selectattr("label.id", "in", search.labels_any) | map(attribute="label.name") | list %}
 <section class="panel">
   <h2>Trend van {{ chosen | join(", ") if chosen else "de gekozen transacties" }}</h2>
   <p class="muted small">

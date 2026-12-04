@@ -25,6 +25,7 @@ from app.web.statistics_charts import (
     label_colors,
     label_link,
     labels_month_chart,
+    sublabels_link,
     trend_chart,
     weekday_chart,
     year_chart,
@@ -37,9 +38,11 @@ router = APIRouter(prefix="/statistieken")
 # Fields the filter form shows itself; other filter parameters travel along hidden.
 FORM_KEYS = {"q", "label", "rekening"}
 HIDDEN_FILTER_NAMES = {
-    "labelmodus": "labelmodus",
     "niet_label": "zonder label",
     "zonder_label": "alleen zonder label",
+    "tag": "tag",
+    "tagmodus": "tagmodus",
+    "niet_tag": "zonder tag",
     "richting": "richting",
     "min": "bedrag vanaf",
     "max": "bedrag tot en met",
@@ -72,6 +75,7 @@ def page_context(session: Session, selection: Selection) -> dict[str, Any]:
         "hidden_filters": hidden_filters(selection),
         "hidden_filter_names": hidden_filter_names(selection),
         "label_link": label_link,
+        "sublabels_link": sublabels_link,
     }
 
 

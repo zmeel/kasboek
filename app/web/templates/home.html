@@ -184,13 +184,7 @@
         {% endfor %}
       </tbody>
     </table>
-    {% if dashboard.label_overlap %}
-    <p class="muted small">
-      {{ dashboard.label_overlap | thousands }}
-      {{ "transactie valt" if dashboard.label_overlap == 1 else "transacties vallen" }}
-      onder meerdere van deze labels; de totalen overlappen en zijn niet op te tellen.
-    </p>
-    {% endif %}
+    <p class="muted small">Per hoofdlabel, inclusief de sublabels.</p>
     {% else %}
     <p class="muted">Nog geen gelabelde uitgaven in deze periode. <a href="/transacties?{{ period_query }}">Transacties labelen</a></p>
     {% endif %}

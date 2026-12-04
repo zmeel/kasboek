@@ -3,13 +3,21 @@
 {%- endmacro %}
 
 {% macro label_chip(label, title=None) -%}
-<span class="chip" style="--label-color: {{ label.color }}" title="{{ title or label.name }}">{{ label.name }}</span>
+<span class="chip{{ ' chip-tag' if label.is_tag }}" style="--label-color: {{ label.color }}" title="{{ title or label.path }}">{{ label.name }}</span>
 {%- endmacro %}
 
+{# Suggestions for a text field: labels show their path, for example "Wonen / Huur". #}
 {% macro label_options(labels, id="label-options") -%}
 <datalist id="{{ id }}">
   {% for item in labels %}<option value="{{ item.label.name }}">{{ item.path }}</option>{% endfor %}
 </datalist>
+{%- endmacro %}
+
+{# Options of a label select; sublabels are indented under their main label. #}
+{% macro label_select_options(labels, chosen) -%}
+{% for item in labels %}
+<option value="{{ item.label.id }}" {% if item.label.id | string in chosen %}selected{% endif %}>{% if item.is_sublabel %}&emsp;{% endif %}{{ item.label.name }}</option>
+{% endfor %}
 {%- endmacro %}
 
 {% macro chart_canvas(id, data, description, height=None) -%}

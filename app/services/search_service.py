@@ -10,7 +10,7 @@ from sqlalchemy import UnaryExpression, case, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql.base import ExecutableOption
 
-from app.db.models import Account, Transaction, TransactionLabel
+from app.db.models import Account, Label, Transaction, TransactionTag
 from app.db.queries import TransactionFilter, filter_conditions
 
 PAGE_SIZE = 50
@@ -98,15 +98,16 @@ def sort_columns(order: SortOrder) -> list[UnaryExpression[Any]]:
 
 
 def eager_loads() -> list[ExecutableOption]:
-    """Load account and labels together with the transactions."""
+    """Load account, label (with its main label) and tags together with the transactions."""
     return [
         joinedload(Transaction.account),
-        selectinload(Transaction.label_links).joinedload(TransactionLabel.label),
+        joinedload(Transaction.label).joinedload(Label.parent),
+        selectinload(Transaction.tag_links).joinedload(TransactionTag.tag),
     ]
 
 
 def get_transaction(session: Session, transaction_id: int) -> Transaction | None:
-    """One transaction with its account and labels, or None."""
+    """One transaction with its account, label and tags, or None."""
     query = select(Transaction).where(Transaction.id == transaction_id).options(*eager_loads())
     return session.scalar(query)
 

@@ -10,7 +10,6 @@ from app.services.dashboard_service import (
     build_dashboard,
     has_transactions,
     monthly_totals,
-    overlap_count,
     period_summary,
     top_counterparties,
     top_expense_labels,
@@ -114,15 +113,15 @@ def test_label_totals_leave_out_other_periods_and_transfers(session: Session) ->
     assert top_expense_labels(session, JANUARY)[0].expense_cents == 1000
 
 
-def test_overlap_counts_transactions_with_several_shown_labels(session: Session) -> None:
-    home, energy, other = (make_label(session, n) for n in ("Wonen", "Energie", "Overig"))
-    both = make_transaction(session)
-    attach(session, both, home)
-    attach(session, both, energy)
-    single = make_transaction(session)
-    attach(session, single, home)
-    attach(session, single, other)
-    assert overlap_count(session, JANUARY, [home.id, energy.id]) == 1
+def test_top_labels_are_main_labels_including_their_sublabels(session: Session) -> None:
+    home = make_label(session, "Wonen")
+    rent = make_label(session, "Huur", parent=home)
+    attach(session, make_transaction(session, amount_cents=-90000), rent)
+    attach(session, make_transaction(session, amount_cents=-1000), home)
+    totals = top_expense_labels(session, JANUARY)
+    assert [(item.label.name, item.expense_cents, item.count) for item in totals] == [
+        ("Wonen", 91000, 2)
+    ]
 
 
 def test_counterparties_are_net_and_skip_unnamed_and_transfers(session: Session) -> None:

@@ -19,10 +19,12 @@ AMOUNT_MAX = "max"
 DIRECTION = "richting"
 ACCOUNT = "rekening"
 LABEL = "label"
-LABEL_MODE = "labelmodus"
-LABEL_MODE_ALL = "alle"
 WITHOUT_LABEL = "niet_label"
 UNLABELED = "zonder_label"
+TAG = "tag"
+TAG_MODE = "tagmodus"
+TAG_MODE_ALL = "alle"
+WITHOUT_TAG = "niet_tag"
 TRANSACTION_TYPE = "soort"
 HIDE_TRANSFERS = "zonder_overboekingen"
 COUNTERPARTY = "tegenpartij"
@@ -51,7 +53,9 @@ class ParsedFilter:
 def filter_from_params(params: MultiValues) -> ParsedFilter:
     """Build the filter; invalid dates or amounts are ignored and reported."""
     errors: list[str] = []
-    search = TransactionFilter(**value_fields(params, errors), **choice_fields(params))
+    search = TransactionFilter(
+        **value_fields(params, errors), **label_fields(params), **choice_fields(params)
+    )
     return ParsedFilter(search, errors)
 
 
@@ -69,17 +73,25 @@ def value_fields(params: MultiValues, errors: list[str]) -> dict[str, Any]:
     }
 
 
+def label_fields(params: MultiValues) -> dict[str, Any]:
+    """Labels (one of them, none of them, or no label) and tags (any or all, or none)."""
+    tags = int_values(params, TAG)
+    match_all = text_value(params, TAG_MODE) == TAG_MODE_ALL
+    return {
+        "labels_any": int_values(params, LABEL),
+        "labels_none": int_values(params, WITHOUT_LABEL),
+        "unlabeled": bool(text_value(params, UNLABELED)),
+        "tags_any": () if match_all else tags,
+        "tags_all": tags if match_all else (),
+        "tags_none": int_values(params, WITHOUT_TAG),
+    }
+
+
 def choice_fields(params: MultiValues) -> dict[str, Any]:
-    """Direction, accounts, labels, types and switches."""
-    labels = int_values(params, LABEL)
-    match_all = text_value(params, LABEL_MODE) == LABEL_MODE_ALL
+    """Direction, accounts, types and switches."""
     return {
         "direction": direction_value(params),
         "account_ids": int_values(params, ACCOUNT),
-        "labels_any": () if match_all else labels,
-        "labels_all": labels if match_all else (),
-        "labels_none": int_values(params, WITHOUT_LABEL),
-        "unlabeled": bool(text_value(params, UNLABELED)),
         "transaction_types": tuple(
             str(value) for value in params.getlist(TRANSACTION_TYPE) if value
         ),
@@ -178,13 +190,15 @@ def plain_or_none(cents: int | None) -> str | None:
 
 
 def label_pairs(search: TransactionFilter) -> list[tuple[str, str]]:
-    """Label choices; "all of these labels" needs the label mode."""
-    pairs = [(LABEL, str(label_id)) for label_id in (*search.labels_any, *search.labels_all)]
-    if search.labels_all:
-        pairs.append((LABEL_MODE, LABEL_MODE_ALL))
+    """Label and tag choices; "all of these tags" needs the tag mode."""
+    pairs = [(LABEL, str(label_id)) for label_id in search.labels_any]
     pairs += [(WITHOUT_LABEL, str(label_id)) for label_id in search.labels_none]
     if search.unlabeled:
         pairs.append((UNLABELED, "1"))
+    pairs += [(TAG, str(tag_id)) for tag_id in (*search.tags_any, *search.tags_all)]
+    if search.tags_all:
+        pairs.append((TAG_MODE, TAG_MODE_ALL))
+    pairs += [(WITHOUT_TAG, str(tag_id)) for tag_id in search.tags_none]
     return pairs
 
 

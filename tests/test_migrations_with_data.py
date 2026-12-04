@@ -19,11 +19,12 @@ def test_upgrade_from_first_version_keeps_all_rows(tmp_path: Path) -> None:
         insert_version_1_rows(connection)
     command.upgrade(alembic_config(db_path), "head")
     with engine.connect() as connection:
-        for table, expected in {**ROWS_PER_TABLE, "transaction_labels": 2}.items():
+        for table, expected in {**ROWS_PER_TABLE, "transaction_labels": 0}.items():
             assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == expected
+        labels = connection.execute(text("SELECT label_id, label_source FROM transactions")).all()
         violations = connection.execute(text("PRAGMA foreign_key_check")).all()
     engine.dispose()
-    assert violations == []
+    assert ([tuple(row) for row in labels], violations) == ([(1, "manual"), (1, "manual")], [])
 
 
 def test_downgrade_to_first_version_keeps_all_rows(tmp_path: Path) -> None:
@@ -127,6 +128,34 @@ def insert_version_5_rows(connection: Connection) -> None:
         "UPDATE transactions SET is_internal_by_import = 1 WHERE id = 1",
         "INSERT INTO account_valuations (account_id, valuation_date, positions_value_cents,"
         " source, created_at) VALUES (1, '2026-01-31', 1000, 'manual', '2026-01-31')",
+    ]
+    for statement in statements:
+        connection.execute(text(statement))
+
+
+def test_upgrade_to_version_6_keeps_one_label_and_two_levels(tmp_path: Path) -> None:
+    db_path = tmp_path / "old.db"
+    command.upgrade(alembic_config(db_path), "0005")
+    engine = create_db_engine(db_path)
+    with engine.begin() as connection:
+        insert_version_1_rows(connection)
+        insert_three_level_labels(connection)
+    command.upgrade(alembic_config(db_path), "0006")
+    with engine.connect() as connection:
+        chosen = connection.execute(text("SELECT label_id FROM transactions ORDER BY id")).all()
+        parents = connection.execute(text("SELECT id, parent_id FROM labels ORDER BY id")).all()
+    engine.dispose()
+    assert [row.label_id for row in chosen] == [3, 1]
+    assert [tuple(row) for row in parents] == [(1, None), (2, 1), (3, 1)]
+
+
+def insert_three_level_labels(connection: Connection) -> None:
+    """Wonen (1) > Huur (2) > Kale huur (3); transaction 1 has Eten (1) and Kale huur (3)."""
+    statements = [
+        "INSERT INTO labels (id, name, parent_id, created_at) VALUES (2, 'Huur', 1, '2026-01-01')",
+        "INSERT INTO labels (id, name, parent_id, created_at)"
+        " VALUES (3, 'Kale huur', 2, '2026-01-01')",
+        "INSERT INTO transaction_labels VALUES (1, 3, 'manual', '2026-01-02')",
     ]
     for statement in statements:
         connection.execute(text(statement))

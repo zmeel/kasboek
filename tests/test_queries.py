@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Transaction
+from app.db.models import KIND_TAG, Transaction
 from app.db.queries import Direction, TransactionFilter, filter_conditions
 from tests.factories import attach, make_account, make_label, make_transaction
 
@@ -86,26 +86,42 @@ def test_accounts(session: Session) -> None:
     assert matching_descriptions(session, search) == {"spaar"}
 
 
-def test_label_any_all_none_and_unlabeled(session: Session) -> None:
-    food, fixed = make_label(session, "Eten"), make_label(session, "Vast")
-    both = make_transaction(session, description="beide")
-    only_food = make_transaction(session, description="eten")
+def test_labels_any_none_and_unlabeled_include_sublabels(session: Session) -> None:
+    home = make_label(session, "Wonen")
+    rent = make_label(session, "Huur", parent=home)
+    food = make_label(session, "Eten")
+    attach(session, make_transaction(session, description="huur"), rent)
+    attach(session, make_transaction(session, description="wonen"), home)
+    attach(session, make_transaction(session, description="eten"), food)
     make_transaction(session, description="geen")
-    attach(session, both, food)
-    attach(session, both, fixed)
-    attach(session, only_food, food)
-    assert matching_descriptions(session, TransactionFilter(labels_any=(food.id, fixed.id))) == {
-        "beide",
-        "eten",
+    assert matching_descriptions(session, TransactionFilter(labels_any=(home.id,))) == {
+        "huur",
+        "wonen",
     }
-    assert matching_descriptions(session, TransactionFilter(labels_all=(food.id, fixed.id))) == {
-        "beide"
-    }
-    assert matching_descriptions(session, TransactionFilter(labels_none=(fixed.id,))) == {
+    assert matching_descriptions(session, TransactionFilter(labels_any=(rent.id,))) == {"huur"}
+    assert matching_descriptions(session, TransactionFilter(labels_none=(home.id,))) == {
         "eten",
         "geen",
     }
     assert matching_descriptions(session, TransactionFilter(unlabeled=True)) == {"geen"}
+
+
+def test_tags_any_all_and_none(session: Session) -> None:
+    holiday = make_label(session, "Vakantie", kind=KIND_TAG)
+    work = make_label(session, "Zakelijk", kind=KIND_TAG)
+    both = make_transaction(session, description="beide")
+    only_holiday = make_transaction(session, description="vakantie")
+    make_transaction(session, description="geen")
+    attach(session, both, holiday)
+    attach(session, both, work)
+    attach(session, only_holiday, holiday)
+    tags = (holiday.id, work.id)
+    assert matching_descriptions(session, TransactionFilter(tags_any=tags)) == {"beide", "vakantie"}
+    assert matching_descriptions(session, TransactionFilter(tags_all=tags)) == {"beide"}
+    assert matching_descriptions(session, TransactionFilter(tags_none=(work.id,))) == {
+        "vakantie",
+        "geen",
+    }
 
 
 def test_transaction_types(session: Session) -> None:

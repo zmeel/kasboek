@@ -75,7 +75,10 @@ toe (één functie per filteronderdeel in `db/queries.py`), niet ad hoc in een r
 
 - Interne overboekingen (`is_internal_transfer`) tellen **niet** mee als inkomsten/uitgaven.
 - Labeltotalen zijn **netto** (terugbetalingen verlagen de uitgaven van het label).
-- Een transactie kan meerdere labels hebben → labeltotalen kunnen overlappen; toon dat in de UI.
+- Een transactie heeft **hooguit één label** (`transactions.label_id`), in twee niveaus
+  (hoofdlabel / sublabel); een hoofdlabel omvat zijn sublabels in filters en totalen.
+  Daarnaast **tags** (`labels.kind = 'tag'`, koppeltabel `transaction_labels`): meerdere per
+  transactie, tagtotalen kunnen overlappen; toon dat in de UI. Zie SPEC §5.2.
 - Deduplicatie via `fingerprint` + `UNIQUE(account_id, fingerprint)`; zie SPEC §4.1.
 - ING-spaarrekeningnummers zijn geen IBAN's; behandel rekeningnummers als generieke tekst.
 - Kopen/verkopen van beleggingen (`TRADE_TYPES`) is intern; de waarde van beleggingen komt

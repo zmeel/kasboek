@@ -16,10 +16,10 @@ from app.web.filter_params import (
     DATE_TO,
     HIDE_TRANSFERS,
     LABEL,
-    LABEL_MODE,
     PAGE,
     SORT,
     UNLABELED,
+    WITHOUT_LABEL,
     MultiValues,
     filter_from_params,
 )
@@ -29,7 +29,7 @@ PERIOD = "periode"
 MEASURE = "maatstaf"
 # Parameters that are not part of the user's filter: the view and the period are separate.
 NOT_FILTER_KEYS = {VIEW, PERIOD, MEASURE, DATE_FROM, DATE_TO, HIDE_TRANSFERS, PAGE, SORT}
-LABEL_KEYS = (LABEL, LABEL_MODE, UNLABELED)
+LABEL_KEYS = (LABEL, WITHOUT_LABEL, UNLABELED)
 
 
 class View(StrEnum):

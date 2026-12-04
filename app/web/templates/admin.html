@@ -1,7 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Beheer · Kasboek{% endblock %}
+{% block title %}Beheer · Kasboek
+<section class="panel">
+  <h2>Opnieuw beginnen met labelen</h2>
+  <p>Verwijder alle labels, tags en labelregels in één keer. De transacties, rekeningen en imports blijven
+    bestaan; ze hebben daarna alleen geen label en geen tags meer. Dit kan niet ongedaan worden gemaakt:
+    download eerst een backup als je twijfelt.</p>
+  <form method="post" action="/beheer/labels-verwijderen"
+        onsubmit="return confirm('Alle labels, tags en labelregels verwijderen? Dit kan niet ongedaan worden gemaakt.');">
+    <p><label class="check"><input type="checkbox" name="bevestigd" value="1" required>
+      Ja, verwijder alle {{ info.label_count | thousands }} labels en tags en alle {{ info.rule_count | thousands }} labelregels</label></p>
+    <button type="submit" class="button-danger">Alles verwijderen</button>
+  </form>
+</section>
+{% endblock %}
 {% block content %}
 <h1>Beheer</h1>
+
+{% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
 
 <section class="panel">
   <h2>Database-backup</h2>
@@ -25,9 +41,22 @@
     <dt>Transacties</dt><dd>{{ info.transaction_count | thousands }}{% if info.first_date %} ({{ info.first_date | dutch_date }} t/m {{ info.last_date | dutch_date }}){% endif %}</dd>
     <dt>Rekeningen</dt><dd>{{ info.account_count | thousands }}</dd>
     <dt>Imports</dt><dd>{{ info.import_count | thousands }}</dd>
-    <dt>Labels</dt><dd>{{ info.label_count | thousands }}</dd>
+    <dt>Labels en tags</dt><dd>{{ info.label_count | thousands }}</dd>
     <dt>Labelregels</dt><dd>{{ info.rule_count | thousands }}</dd>
     <dt>Grootte database</dt><dd>{{ (info.size_bytes / 1024) | round(0) | int | thousands }} kB</dd>
   </dl>
+</section>
+
+<section class="panel">
+  <h2>Opnieuw beginnen met labelen</h2>
+  <p>Verwijder alle labels, tags en labelregels in één keer. De transacties, rekeningen en imports blijven
+    bestaan; ze hebben daarna alleen geen label en geen tags meer. Dit kan niet ongedaan worden gemaakt:
+    download eerst een backup als je twijfelt.</p>
+  <form method="post" action="/beheer/labels-verwijderen"
+        onsubmit="return confirm('Alle labels, tags en labelregels verwijderen? Dit kan niet ongedaan worden gemaakt.');">
+    <p><label class="check"><input type="checkbox" name="bevestigd" value="1" required>
+      Ja, verwijder alle {{ info.label_count | thousands }} labels en tags en alle {{ info.rule_count | thousands }} labelregels</label></p>
+    <button type="submit" class="button-danger">Alles verwijderen</button>
+  </form>
 </section>
 {% endblock %}

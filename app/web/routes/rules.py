@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.services.label_service import label_overviews
+from app.services.label_service import label_overviews, tag_overviews
 from app.services.rule_service import (
     RuleError,
     RuleOverview,
@@ -28,11 +28,11 @@ router = APIRouter(prefix="/regels")
 
 HTTP_SEE_OTHER = 303
 MESSAGES = {
-    "toegepast": "De regels hebben {count} labels toegevoegd.",
-    "regel_toegepast": "De regel heeft {count} labels toegevoegd.",
+    "toegepast": "De regels hebben {count} labels en tags gegeven.",
+    "regel_toegepast": "De regel heeft {count} labels of tags gegeven.",
     "aan": "De regel staat aan.",
     "uit": "De regel staat uit.",
-    "verwijderd": "De regel is verwijderd; labels die hij al gaf blijven staan.",
+    "verwijderd": "De regel is verwijderd; wat hij al gaf blijft staan.",
     "onbekend": "Deze regel bestaat niet (meer).",
 }
 
@@ -50,8 +50,9 @@ def rules_page(
 
 
 def filter_names(session: Session) -> Names:
-    """Label paths and account names for describing searches."""
-    labels = {item.label.id: item.path for item in label_overviews(session)}
+    """Label paths, tag names and account names for describing searches."""
+    overviews = [*label_overviews(session), *tag_overviews(session)]
+    labels = {item.label.id: item.path for item in overviews}
     accounts = {account.id: account.display_name for account in list_accounts(session)}
     return Names(labels, accounts)
 

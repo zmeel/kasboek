@@ -18,7 +18,7 @@ from app.db.models import (
     ImportBatch,
     Label,
     Transaction,
-    TransactionLabel,
+    TransactionTag,
 )
 
 EXPECTED_TABLES = {
@@ -68,19 +68,29 @@ def test_label_names_are_unique_ignoring_case(session: Session) -> None:
         session.commit()
 
 
-def test_unknown_label_source_is_rejected(session: Session) -> None:
-    transaction, label = add_labelled_transaction(session)
-    session.add(TransactionLabel(transaction_id=transaction.id, label_id=label.id, source="x"))
+def test_unknown_tag_source_is_rejected(session: Session) -> None:
+    transaction, tag = add_labelled_transaction(session)
+    session.add(TransactionTag(transaction_id=transaction.id, label_id=tag.id, source="x"))
     with pytest.raises(IntegrityError):
         session.commit()
 
 
-def test_deleting_a_label_removes_its_links(session: Session) -> None:
+def test_deleting_a_tag_removes_its_links(session: Session) -> None:
+    transaction, tag = add_labelled_transaction(session)
+    link_tag(session, transaction, tag)
+    session.execute(text("DELETE FROM labels WHERE id = :id"), {"id": tag.id})
+    session.commit()
+    assert session.scalars(select(TransactionTag)).all() == []
+
+
+def test_deleting_a_label_leaves_its_transactions_without_label(session: Session) -> None:
     transaction, label = add_labelled_transaction(session)
-    link_label(session, transaction, label)
+    transaction.label_id = label.id
+    session.commit()
     session.execute(text("DELETE FROM labels WHERE id = :id"), {"id": label.id})
     session.commit()
-    assert session.scalars(select(TransactionLabel)).all() == []
+    session.refresh(transaction)
+    assert transaction.label_id is None
 
 
 def test_deleting_an_import_batch_removes_its_transactions(session: Session) -> None:
@@ -129,9 +139,9 @@ def add_labelled_transaction(session: Session) -> tuple[Transaction, Label]:
     return transaction, label
 
 
-def link_label(session: Session, transaction: Transaction, label: Label) -> None:
-    """Give the transaction the label."""
-    session.add(TransactionLabel(transaction_id=transaction.id, label_id=label.id, source="manual"))
+def link_tag(session: Session, transaction: Transaction, tag: Label) -> None:
+    """Give the transaction the tag."""
+    session.add(TransactionTag(transaction_id=transaction.id, label_id=tag.id, source="manual"))
     session.commit()
 
 

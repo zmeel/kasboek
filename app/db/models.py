@@ -23,6 +23,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 DEFAULT_CURRENCY = "EUR"
 DEFAULT_LABEL_COLOR = "#888888"
 LABEL_SOURCES = ("manual", "bulk", "rule")
+# A label is the one category of a transaction (two levels: main label and sublabel);
+# a tag is a free extra mark, any number per transaction.
+KIND_LABEL = "label"
+KIND_TAG = "tag"
+LABEL_KINDS = (KIND_LABEL, KIND_TAG)
 # Where a transaction comes from: a bank file, a mirror of a transfer, or entered by hand.
 ORIGIN_IMPORT = "import"
 ORIGIN_MIRROR = "mirror"
@@ -141,13 +146,24 @@ class Transaction(Base):
     mirror_of_id: Mapped[int | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="CASCADE"), index=True
     )
+    # The one label (category) of the transaction, and how it was given (LABEL_SOURCES).
+    label_id: Mapped[int | None] = mapped_column(
+        ForeignKey("labels.id", ondelete="SET NULL"), index=True
+    )
+    label_source: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
     account: Mapped[Account] = relationship(back_populates="transactions")
     import_batch: Mapped[ImportBatch | None] = relationship(back_populates="transactions")
-    label_links: Mapped[list["TransactionLabel"]] = relationship(
+    label: Mapped["Label | None"] = relationship()
+    tag_links: Mapped[list["TransactionTag"]] = relationship(
         back_populates="transaction", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def tags(self) -> list["Label"]:
+        """The tags of the transaction, alphabetically."""
+        return sorted((link.tag for link in self.tag_links), key=lambda tag: tag.name.lower())
 
 
 class AccountValuation(Base):
@@ -172,12 +188,17 @@ class AccountValuation(Base):
 
 
 class Label(Base):
-    """A user defined label. Labels may be nested via an optional parent."""
+    """A user defined label or tag (see kind).
+
+    A label may have a parent label (main label); a parent never has a parent itself, so
+    there are two levels. Tags have no parent. Names are unique over labels and tags.
+    """
 
     __tablename__ = "labels"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(Text(collation="NOCASE"), unique=True)
+    kind: Mapped[str] = mapped_column(Text, server_default=KIND_LABEL)
     color: Mapped[str] = mapped_column(String(7), server_default=DEFAULT_LABEL_COLOR)
     parent_id: Mapped[int | None] = mapped_column(
         ForeignKey("labels.id", ondelete="SET NULL"), index=True
@@ -185,14 +206,29 @@ class Label(Base):
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
-    parent: Mapped["Label | None"] = relationship(remote_side=[id])
-    transaction_links: Mapped[list["TransactionLabel"]] = relationship(
-        back_populates="label", cascade="all, delete-orphan", passive_deletes=True
+    parent: Mapped["Label | None"] = relationship(remote_side=[id], back_populates="children")
+    children: Mapped[list["Label"]] = relationship(back_populates="parent", order_by="Label.name")
+    tag_links: Mapped[list["TransactionTag"]] = relationship(
+        back_populates="tag", cascade="all, delete-orphan", passive_deletes=True
     )
 
+    @property
+    def is_tag(self) -> bool:
+        """True for a tag, False for a label."""
+        return self.kind == KIND_TAG
 
-class TransactionLabel(Base):
-    """Link between a transaction and a label, including how it was assigned."""
+    @property
+    def path(self) -> str:
+        """For example "Wonen / Huur" for a sublabel, or just the name."""
+        return f"{self.parent.name} / {self.name}" if self.parent else self.name
+
+
+class TransactionTag(Base):
+    """Link between a transaction and a tag, including how it was assigned.
+
+    The table is still called transaction_labels: before labels and tags were separated,
+    every label was linked here. label_id points to a row of labels with kind "tag".
+    """
 
     __tablename__ = "transaction_labels"
     __table_args__ = (
@@ -209,12 +245,12 @@ class TransactionLabel(Base):
     source: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
-    transaction: Mapped[Transaction] = relationship(back_populates="label_links")
-    label: Mapped[Label] = relationship(back_populates="transaction_links")
+    transaction: Mapped[Transaction] = relationship(back_populates="tag_links")
+    tag: Mapped[Label] = relationship(back_populates="tag_links")
 
 
 class LabelRule(Base):
-    """A saved search: every matching transaction gets the label (see rule_service)."""
+    """A saved search: matching transactions get the label or tag (see rule_service)."""
 
     __tablename__ = "label_rules"
 

@@ -3,9 +3,18 @@
 {% block title %}{{ current.label.name }} · Kasboek{% endblock %}
 {% block content %}
 {% set label = current.label %}
-<p><a href="/labels">← Alle labels</a></p>
-<h1>{{ label_chip(label, current.path) }}</h1>
-<p class="muted"><a href="/transacties?label={{ label.id }}">{{ current.transaction_count }} transacties</a> met dit label.</p>
+{% set kind_name = "tag" if label.is_tag else "label" %}
+<p><a href="/labels">← Alle labels en tags</a></p>
+<h1>{{ label_chip(label) }}</h1>
+<p class="muted">
+  {% if label.is_tag %}
+  Tag. <a href="/transacties?tag={{ label.id }}">{{ current.transaction_count | thousands }} transacties</a> met deze tag.
+  {% else %}
+  {{ "Sublabel van " ~ label.parent.name if label.parent else "Hoofdlabel" }}.
+  <a href="/transacties?label={{ label.id }}">{{ current.transaction_count | thousands }} transacties</a>
+  {{- " (inclusief sublabels)" if label.children }}.
+  {% endif %}
+</p>
 
 {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
 
@@ -14,25 +23,31 @@
   <form method="post" action="/labels/{{ label.id }}" class="filter-row">
     <label class="grow">Naam <input type="text" name="name" value="{{ label.name }}" maxlength="60" required></label>
     <label>Kleur <input type="color" name="color" value="{{ label.color }}"></label>
+    {% if not label.is_tag and not label.children %}
     <label>Valt onder
       <select name="parent_id">
         <option value="">— (hoofdlabel)</option>
-        {% for item in others %}<option value="{{ item.label.id }}" {% if item.label.id == label.parent_id %}selected{% endif %}>{{ item.path }}</option>{% endfor %}
+        {% for item in parents %}<option value="{{ item.label.id }}" {% if item.label.id == label.parent_id %}selected{% endif %}>{{ item.label.name }}</option>{% endfor %}
       </select>
     </label>
+    {% endif %}
     <label class="grow">Omschrijving <input type="text" name="description" value="{{ label.description or '' }}"></label>
     <div class="actions"><button type="submit">Opslaan</button></div>
   </form>
+  {% if label.children %}
+  <p class="muted small">Sublabels: {{ label.children | map(attribute="name") | join(", ") }}. Een label met sublabels blijft een hoofdlabel.</p>
+  {% endif %}
 </section>
 
-{% if others %}
+{% if merge_targets %}
 <section class="panel">
   <h2>Samenvoegen</h2>
-  <p class="muted">Alle transacties met <strong>{{ label.name }}</strong> krijgen het gekozen label; daarna wordt {{ label.name }} verwijderd. Sublabels verhuizen mee.</p>
+  <p class="muted">Alle transacties met <strong>{{ label.name }}</strong> krijgen {{ "de gekozen tag" if label.is_tag else "het gekozen label" }};
+    daarna wordt {{ label.name }} verwijderd.{% if label.children %} Sublabels verhuizen mee.{% endif %}</p>
   <form method="post" action="/labels/{{ label.id }}/samenvoegen" class="upload-form"
         onsubmit="return confirm('{{ label.name }} samenvoegen? Dit kan niet ongedaan worden gemaakt.');">
     <select name="target_id" aria-label="Samenvoegen met">
-      {% for item in others %}<option value="{{ item.label.id }}">{{ item.path }}</option>{% endfor %}
+      {% for item in merge_targets %}<option value="{{ item.label.id }}">{{ item.path }}</option>{% endfor %}
     </select>
     <button type="submit" class="button-secondary">Samenvoegen</button>
   </form>
@@ -41,10 +56,10 @@
 
 <section class="panel">
   <h2>Verwijderen</h2>
-  <p class="muted">De transacties blijven bestaan; alleen het label verdwijnt. Sublabels worden hoofdlabels.</p>
+  <p class="muted">De transacties blijven bestaan; alleen {{ "de tag" if label.is_tag else "het label" }} verdwijnt.{% if label.children %} Sublabels worden hoofdlabels.{% endif %}</p>
   <form method="post" action="/labels/{{ label.id }}/verwijderen"
-        onsubmit="return confirm('Label {{ label.name }} verwijderen van {{ current.transaction_count }} transacties?');">
-    <button type="submit" class="button-danger">Label verwijderen</button>
+        onsubmit="return confirm('{{ kind_name | capitalize }} {{ label.name }} verwijderen?');">
+    <button type="submit" class="button-danger">{{ kind_name | capitalize }} verwijderen</button>
   </form>
 </section>
 {% endblock %}

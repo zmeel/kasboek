@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.db.models import KIND_TAG
 from app.db.queries import TransactionFilter
 from app.money import format_plain_amount
 from app.services.backup_service import backup_database, backup_filename, database_info
@@ -23,7 +24,7 @@ def read_csv(text: str) -> list[list[str]]:
 
 
 def seed(session: Session) -> None:
-    """Two transactions; the first with labels and a formula-like description."""
+    """Two transactions; the first with label, tags and a formula-like description."""
     first = make_transaction(
         session,
         booking_date=date(2026, 1, 5),
@@ -32,8 +33,9 @@ def seed(session: Session) -> None:
         counterparty_name="Bakker; Zn",
         balance_after_cents=-50,
     )
-    attach(session, first, make_label(session, "boodschappen"))
-    attach(session, first, make_label(session, "Brood"))
+    attach(session, first, make_label(session, "Bakker", parent=make_label(session, "Eten")))
+    attach(session, first, make_label(session, "zaterdag", kind=KIND_TAG))
+    attach(session, first, make_label(session, "Brood", kind=KIND_TAG))
     make_transaction(
         session, booking_date=date(2026, 2, 1), amount_cents=300000, description="Loon"
     )
@@ -50,7 +52,7 @@ def test_export_contains_all_columns(session: Session) -> None:
     assert first["Saldo na mutatie"] == "-0,50"
     assert first["Tegenpartij"] == "Bakker; Zn"
     assert first["Omschrijving"] == "'=HYPERLINK(1)"
-    assert first["Labels"] == "boodschappen, Brood"
+    assert (first["Label"], first["Tags"]) == ("Eten / Bakker", "Brood, zaterdag")
     assert first["Interne overboeking"] == "nee"
     assert rows[2][HEADER.index("Bedrag")] == "3000,00"
 
@@ -107,7 +109,7 @@ def test_backup_filename() -> None:
 def test_database_info(session: Session, db_path: Path) -> None:
     seed(session)
     info = database_info(session, db_path)
-    assert (info.transaction_count, info.label_count, info.account_count) == (2, 2, 1)
+    assert (info.transaction_count, info.label_count, info.account_count) == (2, 4, 1)
     assert (info.first_date, info.last_date) == (date(2026, 1, 5), date(2026, 2, 1))
     assert info.size_bytes > 0
 
@@ -120,3 +122,21 @@ def test_backup_download(client: TestClient, session: Session) -> None:
     assert response.status_code == 200
     assert response.content.startswith(b"SQLite format 3\x00")
     assert "kasboek-backup-" in response.headers["content-disposition"]
+
+
+def test_delete_all_labels_needs_confirmation(client: TestClient, session: Session) -> None:
+    seed(session)
+    refused = client.post("/beheer/labels-verwijderen")
+    assert "Vink eerst aan" in refused.text
+    assert database_info(session, Path(":memory:")).label_count == 4
+
+
+def test_delete_all_labels_from_admin_page(client: TestClient, session: Session) -> None:
+    seed(session)
+    page = client.get("/beheer")
+    assert "Opnieuw beginnen met labelen" in page.text
+    done = client.post("/beheer/labels-verwijderen", data={"bevestigd": "1"})
+    assert "Verwijderd: 2 labels, 2 tags en 0 labelregels." in done.text
+    session.expire_all()
+    info = database_info(session, Path(":memory:"))
+    assert (info.label_count, info.transaction_count) == (0, 2)

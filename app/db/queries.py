@@ -12,7 +12,7 @@ from enum import StrEnum
 from sqlalchemy import ColumnElement, Integer, Select, cast, exists, func, or_, select
 from sqlalchemy.orm import aliased
 
-from app.db.models import Transaction, TransactionLabel
+from app.db.models import Label, Transaction, TransactionTag
 from app.money import parse_amount
 
 LIKE_ESCAPE = "\\"
@@ -37,10 +37,12 @@ class TransactionFilter:
     amount_max_cents: int | None = None
     direction: Direction | None = None
     account_ids: tuple[int, ...] = ()
-    labels_any: tuple[int, ...] = ()
-    labels_all: tuple[int, ...] = ()
+    labels_any: tuple[int, ...] = ()  # a main label also matches its sublabels
     labels_none: tuple[int, ...] = ()
     unlabeled: bool = False
+    tags_any: tuple[int, ...] = ()
+    tags_all: tuple[int, ...] = ()
+    tags_none: tuple[int, ...] = ()
     transaction_types: tuple[str, ...] = ()
     include_transfers: bool = True
     transaction_ids: tuple[int, ...] = ()
@@ -61,6 +63,7 @@ def filter_conditions(search: TransactionFilter) -> list[Condition]:
         direction_conditions,
         account_conditions,
         label_conditions,
+        tag_conditions,
         type_conditions,
         transfer_conditions,
         id_conditions,
@@ -148,28 +151,48 @@ def account_conditions(search: TransactionFilter) -> list[Condition]:
 
 
 def label_conditions(search: TransactionFilter) -> list[Condition]:
-    """Has any / all / none of the given labels, or no label at all."""
+    """Has one of the labels (or their sublabels), none of them, or no label at all."""
     conditions = []
     if search.labels_any:
         conditions.append(has_label_among(search.labels_any))
-    conditions.extend(has_label_among((label_id,)) for label_id in search.labels_all)
     if search.labels_none:
-        conditions.append(~has_label_among(search.labels_none))
+        conditions.append(or_(Transaction.label_id.is_(None), ~has_label_among(search.labels_none)))
     if search.unlabeled:
-        conditions.append(~has_label_among(()))
+        conditions.append(Transaction.label_id.is_(None))
     return conditions
 
 
 def has_label_among(label_ids: tuple[int, ...]) -> Condition:
-    """The transaction has one of these labels; with no ids: has any label at all.
+    """The label of the transaction is one of these labels or one of their sublabels.
 
-    The subquery uses its own alias of transaction_labels, so it also works inside a query
-    that joins transaction_labels itself (statistics per label).
+    Its own alias of labels keeps the subquery independent of a query that joins labels.
     """
-    own_link = aliased(TransactionLabel)
-    link = select(own_link.transaction_id).where(own_link.transaction_id == Transaction.id)
-    if label_ids:
-        link = link.where(own_link.label_id.in_(label_ids))
+    sublabel = aliased(Label)
+    sublabels = select(sublabel.id).where(sublabel.parent_id.in_(label_ids))
+    return or_(Transaction.label_id.in_(label_ids), Transaction.label_id.in_(sublabels))
+
+
+def tag_conditions(search: TransactionFilter) -> list[Condition]:
+    """Has any / all / none of the given tags."""
+    conditions = []
+    if search.tags_any:
+        conditions.append(has_tag_among(search.tags_any))
+    conditions.extend(has_tag_among((tag_id,)) for tag_id in search.tags_all)
+    if search.tags_none:
+        conditions.append(~has_tag_among(search.tags_none))
+    return conditions
+
+
+def has_tag_among(tag_ids: tuple[int, ...]) -> Condition:
+    """The transaction has one of these tags.
+
+    The subquery uses its own alias of the link table, so it also works inside a query
+    that joins the link table itself (totals per tag).
+    """
+    own_link = aliased(TransactionTag)
+    link = select(own_link.transaction_id).where(
+        own_link.transaction_id == Transaction.id, own_link.label_id.in_(tag_ids)
+    )
     return exists(link)
 
 

@@ -10,7 +10,7 @@
 <p class="notice notice-success" role="status">
   {{ imported.batch.filename }} is geïmporteerd: {{ imported.batch.rows_imported }} nieuw,
   {{- " " }}{{ imported.batch.rows_duplicate }} al aanwezig, {{ imported.batch.rows_failed }} niet leesbaar.
-  {%- if rule_labels %} Labelregels hebben {{ rule_labels }} {{ "label" if rule_labels == 1 else "labels" }} toegekend.{% endif %}
+  {%- if rule_labels %} Labelregels hebben {{ rule_labels }} {{ "label of tag" if rule_labels == 1 else "labels en tags" }} toegekend.{% endif %}
 </p>
 {% endif %}
 {% if deleted %}

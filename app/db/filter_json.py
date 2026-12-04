@@ -2,7 +2,8 @@
 
 Only fields that differ from their default are written, with lists sorted, so the same
 search always gives the same text. Unknown keys are ignored when reading, so an older
-rule keeps working after a filter field is removed.
+rule keeps working after a filter field is removed. A renamed field is read under its
+new name (RENAMED_FIELDS).
 """
 
 import json
@@ -15,6 +16,8 @@ from app.db.queries import Direction, TransactionFilter
 DATE_FIELDS = {"date_from", "date_to"}
 DIRECTION_FIELD = "direction"
 DEFAULTS = {field.name: field.default for field in fields(TransactionFilter)}
+# "All of these labels" became "one of these labels": a transaction has only one label now.
+RENAMED_FIELDS = {"labels_all": "labels_any"}
 
 
 def filter_to_json(search: TransactionFilter) -> str:
@@ -39,7 +42,8 @@ def json_value(value: Any) -> Any:
 def filter_from_json(text: str) -> TransactionFilter:
     """The filter described by the JSON text."""
     data: dict[str, Any] = json.loads(text)
-    known = {name: python_value(name, value) for name, value in data.items() if name in DEFAULTS}
+    renamed = {RENAMED_FIELDS.get(name, name): value for name, value in data.items()}
+    known = {name: python_value(name, value) for name, value in renamed.items() if name in DEFAULTS}
     return TransactionFilter(**known)
 
 

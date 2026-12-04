@@ -48,7 +48,7 @@
     <label>Met label
       <select name="label" multiple size="4">
         {% for item in labels %}
-        <option value="{{ item.label.id }}" {% if item.label.id in search.labels_any or item.label.id in search.labels_all %}selected{% endif %}>{{ item.path }}</option>
+        <option value="{{ item.label.id }}" {% if item.label.id in search.labels_any %}selected{% endif %}>{{ item.path }}</option>
         {% endfor %}
       </select>
     </label>

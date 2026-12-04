@@ -1,5 +1,6 @@
 """Tests for the statistics services: labels, trends, patterns and counterparties."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -57,14 +58,34 @@ def test_labels_with_only_income_are_left_out_of_expenses(session: Session) -> N
     assert [row.name for row in income.rows] == ["Salaris"]
 
 
-def test_overlap_is_counted(session: Session) -> None:
-    home, energy = make_label(session, "Wonen"), make_label(session, "Energie")
-    both = make_transaction(session, amount_cents=-13500)
-    attach(session, both, home)
-    attach(session, both, energy)
+def test_main_labels_include_their_sublabels_and_never_overlap(session: Session) -> None:
+    home = make_label(session, "Wonen")
+    attach(
+        session,
+        make_transaction(session, amount_cents=-90000),
+        make_label(session, "Huur", parent=home),
+    )
+    attach(session, make_transaction(session, amount_cents=-10000), home)
+    attach(session, make_transaction(session, amount_cents=-5000), make_label(session, "Eten"))
     data = labels_per_month(session, EVERYTHING, EXPENSES, MONTHS)
-    assert data.overlap == 1
-    assert data.month_totals == [27000, 0, 0]  # counted for both labels
+    assert [(row.name, row.total) for row in data.rows] == [("Wonen", 100000), ("Eten", 5000)]
+    assert data.month_totals == [105000, 0, 0]
+
+
+def test_one_main_label_is_split_over_its_sublabels(session: Session) -> None:
+    home = make_label(session, "Wonen")
+    attach(
+        session,
+        make_transaction(session, amount_cents=-90000),
+        make_label(session, "Huur", parent=home),
+    )
+    attach(session, make_transaction(session, amount_cents=-10000), home)
+    only_home = replace(EVERYTHING, labels_any=(home.id,))
+    data = label_distribution(session, only_home, EXPENSES)
+    assert [(item.name, item.value) for item in data.items] == [
+        ("Huur", 90000),
+        ("Wonen (overig)", 10000),
+    ]
 
 
 def test_distribution_shares_use_the_expenses_of_the_selection(session: Session) -> None:

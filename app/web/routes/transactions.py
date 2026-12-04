@@ -1,5 +1,6 @@
-"""Transaction list with filters, and the transaction detail page with its labels."""
+"""Transaction list with filters, and the transaction detail page with its label and tags."""
 
+from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Any
 
@@ -7,7 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.db.models import Label, Transaction
+from app.db.models import KIND_TAG, Label, Transaction
 from app.services.counterparty_account_service import (
     AccountQuery,
     AccountSort,
@@ -16,10 +17,12 @@ from app.services.counterparty_account_service import (
 from app.services.export_service import export_csv
 from app.services.label_service import (
     LabelError,
-    add_label_to_transaction,
+    add_tag_to_transaction,
     get_or_create_label,
     label_overviews,
-    remove_label_from_transaction,
+    remove_tag_from_transaction,
+    set_transaction_label,
+    tag_overviews,
 )
 from app.services.search_service import (
     SortOrder,
@@ -40,18 +43,23 @@ HTTP_NOT_FOUND = 404
 SUGGESTED_ACCOUNTS = 500  # suggestions in the filter field; the full list has its own page
 HTTP_SEE_OTHER = 303
 BULK_MESSAGES = {
-    "toegevoegd": "{labels} toegevoegd aan {count} transacties.",
-    "verwijderd": "{labels} verwijderd van {count} transacties.",
+    "label_geven": "Label {names} gegeven aan {count} transacties.",
+    "label_weghalen": "Het label is weggehaald van {count} transacties.",
+    "tags_toevoegen": "{tags} {names} toegevoegd aan {count} transacties.",
+    "tags_verwijderen": "{tags} {names} verwijderd van {count} transacties.",
 }
 FOLLOW_UP_NOTICE = (
-    "Je ziet nu dezelfde transacties (met wat je net hebt toegevoegd) in plaats van het "
-    "filter 'zonder label', zodat je er meteen nog een label bij kunt zetten."
+    "Je ziet nu dezelfde transacties met hun nieuwe label in plaats van het filter "
+    "'zonder label', zodat je er meteen tags bij kunt zetten."
 )
 BULK_ERRORS = {
     "geen_label": "Vul een label in.",
-    "onbekend_label": "Dat label bestaat niet, dus er valt niets te verwijderen.",
+    "geen_tag": "Vul een of meer tags in.",
+    "onbekende_tag": "Die tag bestaat niet, dus er valt niets te verwijderen.",
+    "geen_maar_tag": "Dat is een tag, geen label. Vul het in bij Tags.",
+    "geen_maar_label": "Dat is een label, geen tag. Vul het in bij Label.",
     "geen_selectie": "Je hebt geen transacties aangevinkt.",
-    "ongeldig_label": "Die labelnaam kan niet worden gebruikt.",
+    "ongeldig_label": "Die naam kan niet worden gebruikt.",
     "ongeldige_actie": "Onbekende actie.",
 }
 
@@ -109,38 +117,75 @@ def counterparty_account_list(
 
 @router.get("/{transaction_id}", response_class=HTMLResponse)
 def transaction_detail(request: Request, session: DbSession, transaction_id: int) -> HTMLResponse:
-    """All fields of one transaction, its labels and the original CSV row."""
+    """All fields of one transaction, its label and tags, and the original CSV row."""
     transaction = require_transaction(session, transaction_id)
     context = {
         "transaction": transaction,
         "raw": raw_fields(transaction),
         "labels": label_overviews(session),
+        "tags": tag_overviews(session),
     }
     return templates.TemplateResponse(request, "transaction_detail.html", context)
 
 
-@router.post("/{transaction_id}/labels", response_model=None)
-def add_label(
+@router.post("/{transaction_id}/label", response_model=None)
+def give_label(
     request: Request, session: DbSession, transaction_id: int, label_name: Annotated[str, Form()]
 ) -> Response:
-    """Attach an existing or new label (HTMX: returns the updated label block)."""
+    """Give an existing or new label, replacing the old one (HTMX: returns the label block)."""
     require_transaction(session, transaction_id)
+    return label_action(
+        request,
+        session,
+        transaction_id,
+        lambda: set_transaction_label(
+            session, transaction_id, get_or_create_label(session, label_name).id
+        ),
+    )
+
+
+@router.post("/{transaction_id}/label/weghalen", response_model=None)
+def clear_label(request: Request, session: DbSession, transaction_id: int) -> Response:
+    """Remove the label (HTMX: returns the updated label block)."""
+    require_transaction(session, transaction_id)
+    set_transaction_label(session, transaction_id, None)
+    return label_block(request, session, transaction_id, error=None)
+
+
+@router.post("/{transaction_id}/tags", response_model=None)
+def add_tag(
+    request: Request, session: DbSession, transaction_id: int, tag_name: Annotated[str, Form()]
+) -> Response:
+    """Attach an existing or new tag (HTMX: returns the updated label block)."""
+    require_transaction(session, transaction_id)
+    return label_action(
+        request,
+        session,
+        transaction_id,
+        lambda: add_tag_to_transaction(
+            session, transaction_id, get_or_create_label(session, tag_name, KIND_TAG).id
+        ),
+    )
+
+
+@router.post("/{transaction_id}/tags/{tag_id}/verwijderen", response_model=None)
+def remove_tag(request: Request, session: DbSession, transaction_id: int, tag_id: int) -> Response:
+    """Detach a tag (HTMX: returns the updated label block)."""
+    remove_tag_from_transaction(session, transaction_id, tag_id)
+    return label_block(request, session, transaction_id, error=None)
+
+
+def label_action(
+    request: Request, session: Session, transaction_id: int, action: Callable[[], None]
+) -> Response:
+    """Run the action; the label block shows its error, if any."""
     error = None
     try:
-        label = get_or_create_label(session, label_name)
-        add_label_to_transaction(session, transaction_id, label.id)
+        action()
     except LabelError as label_error:
+        session.rollback()
         error = str(label_error)
     return label_block(request, session, transaction_id, error)
-
-
-@router.post("/{transaction_id}/labels/{label_id}/verwijderen", response_model=None)
-def remove_label(
-    request: Request, session: DbSession, transaction_id: int, label_id: int
-) -> Response:
-    """Detach a label (HTMX: returns the updated label block)."""
-    remove_label_from_transaction(session, transaction_id, label_id)
-    return label_block(request, session, transaction_id, error=None)
 
 
 @router.post("/{transaction_id}/overboeking")
@@ -163,6 +208,7 @@ def label_block(
     context = {
         "transaction": require_transaction(session, transaction_id),
         "labels": label_overviews(session),
+        "tags": tag_overviews(session),
         "label_error": error,
     }
     return templates.TemplateResponse(request, "_transaction_labels.html", context)
@@ -181,6 +227,7 @@ def filter_choices(session: Session) -> dict[str, Any]:
     return {
         "accounts": list_accounts(session),
         "labels": label_overviews(session),
+        "tags": tag_overviews(session),
         "transaction_types": list_transaction_types(session),
         "sort_orders": list(SortOrder),
         "counterparty_accounts": counterparty_accounts(
@@ -210,20 +257,23 @@ def bulk_notice(session: Session, params: Any) -> str | None:
     template = BULK_MESSAGES.get(params.get("bulk") or "")
     if template is None:
         return None
-    labels = labels_phrase(session, params.getlist("label_id"))
-    message = template.format(labels=labels, count=int_value(params, "aantal", 0))
+    names = names_phrase(session, params.getlist("label_id"))
+    several = len(params.getlist("label_id")) > 1
+    message = template.format(
+        names=names, tags="Tags" if several else "Tag", count=int_value(params, "aantal", 0)
+    )
     follow_up = FOLLOW_UP_NOTICE if params.get("vervolg") else None
     parts = (message, rule_notice(params.get("regel")), follow_up)
     return " ".join(part for part in parts if part)
 
 
-def labels_phrase(session: Session, label_ids: list[str]) -> str:
-    """For example "Label 'Brood' is" or "Labels 'Brood' en 'Bakker' zijn"."""
+def names_phrase(session: Session, label_ids: list[str]) -> str:
+    """For example "'Brood'" or "'Brood', 'Kaas' en 'Bakker'"."""
     labels = [session.get(Label, int(value)) for value in label_ids if value.isdigit()]
     names = [f"'{label.name}'" for label in labels if label is not None] or ["'?'"]
     if len(names) == 1:
-        return f"Label {names[0]} is"
-    return f"Labels {', '.join(names[:-1])} en {names[-1]} zijn"
+        return names[0]
+    return f"{', '.join(names[:-1])} en {names[-1]}"
 
 
 def rule_notice(outcome: str | None) -> str | None:
@@ -231,7 +281,5 @@ def rule_notice(outcome: str | None) -> str | None:
     if not outcome:
         return None
     if outcome == "opgeslagen":
-        return (
-            "De zoekopdracht is opgeslagen als regel; nieuwe imports krijgen dit label automatisch."
-        )
+        return "De zoekopdracht is opgeslagen als regel; nieuwe imports krijgen dit automatisch."
     return f"De regel is niet opgeslagen: {outcome}"

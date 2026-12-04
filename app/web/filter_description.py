@@ -12,7 +12,7 @@ DIRECTION_WORDS = {Direction.IN: "alleen inkomsten", Direction.OUT: "alleen uitg
 
 @dataclass(frozen=True)
 class Names:
-    """Names of labels and accounts by id."""
+    """Names of labels, tags and accounts by id."""
 
     labels: dict[int, str]
     accounts: dict[int, str]
@@ -52,16 +52,20 @@ def text_phrases(search: TransactionFilter) -> list[str]:
 
 
 def label_phrases(search: TransactionFilter, names: Names) -> list[str]:
-    """Which labels the transactions must (not) have."""
+    """Which labels and tags the transactions must (not) have."""
     phrases = []
     if search.labels_any:
         phrases.append("met label " + names.label_list(search.labels_any, " of "))
-    if search.labels_all:
-        phrases.append("met alle labels " + names.label_list(search.labels_all, ", "))
     if search.labels_none:
         phrases.append("zonder label " + names.label_list(search.labels_none, " of "))
     if search.unlabeled:
         phrases.append("nog zonder label")
+    if search.tags_any:
+        phrases.append("met tag " + names.label_list(search.tags_any, " of "))
+    if search.tags_all:
+        phrases.append("met alle tags " + names.label_list(search.tags_all, ", "))
+    if search.tags_none:
+        phrases.append("zonder tag " + names.label_list(search.tags_none, " of "))
     return phrases
 
 

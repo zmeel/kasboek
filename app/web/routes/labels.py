@@ -1,4 +1,4 @@
-"""Label management: list, create, edit (rename), merge and delete."""
+"""Label and tag management: list, create, edit (rename), merge and delete."""
 
 from typing import Annotated, Any
 
@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.db.models import DEFAULT_LABEL_COLOR
+from app.db.models import DEFAULT_LABEL_COLOR, KIND_LABEL
 from app.services.label_service import (
     LabelError,
     LabelInput,
@@ -14,7 +14,9 @@ from app.services.label_service import (
     create_label,
     delete_label,
     label_overviews,
+    main_labels,
     merge_labels,
+    tag_overviews,
     update_label,
 )
 from app.web.dependencies import DbSession
@@ -26,10 +28,10 @@ HTTP_BAD_REQUEST = 400
 HTTP_NOT_FOUND = 404
 HTTP_SEE_OTHER = 303
 MESSAGES = {
-    "aangemaakt": "Het label is aangemaakt.",
-    "opgeslagen": "Het label is opgeslagen.",
-    "samengevoegd": "De labels zijn samengevoegd.",
-    "verwijderd": "Het label is verwijderd.",
+    "aangemaakt": "Aangemaakt.",
+    "opgeslagen": "Opgeslagen.",
+    "samengevoegd": "Samengevoegd.",
+    "verwijderd": "Verwijderd.",
 }
 
 
@@ -38,15 +40,16 @@ def label_form(
     color: Annotated[str, Form()] = DEFAULT_LABEL_COLOR,
     parent_id: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form()] = KIND_LABEL,
 ) -> LabelInput:
-    """Read the label form; an empty parent means top level."""
+    """Read the label form; an empty parent means a main label."""
     parent = int(parent_id) if parent_id.isdigit() else None
-    return LabelInput(name, color, parent, description or None)
+    return LabelInput(name, color, parent, description or None, kind)
 
 
 @router.get("", response_class=HTMLResponse)
 def label_list(request: Request, session: DbSession, melding: str = "") -> HTMLResponse:
-    """All labels with usage, plus the form for a new label."""
+    """All labels and tags with usage, plus the form for a new one."""
     return render_list(request, session, notice=MESSAGES.get(melding))
 
 
@@ -54,7 +57,7 @@ def label_list(request: Request, session: DbSession, melding: str = "") -> HTMLR
 def add_label(
     request: Request, session: DbSession, data: Annotated[LabelInput, Depends(label_form)]
 ) -> Response:
-    """Create a label."""
+    """Create a label or tag."""
     try:
         create_label(session, data)
     except LabelError as error:
@@ -64,7 +67,7 @@ def add_label(
 
 @router.get("/{label_id}", response_class=HTMLResponse)
 def edit_page(request: Request, session: DbSession, label_id: int) -> HTMLResponse:
-    """Edit, merge or delete one label."""
+    """Edit, merge or delete one label or tag."""
     return render_edit(request, session, label_id)
 
 
@@ -88,7 +91,7 @@ def save_label(
 def merge_label(
     request: Request, session: DbSession, label_id: int, target_id: Annotated[int, Form()]
 ) -> Response:
-    """Merge this label into the chosen one."""
+    """Merge this label or tag into the chosen one."""
     try:
         merge_labels(session, label_id, target_id)
     except LabelError as error:
@@ -98,7 +101,7 @@ def merge_label(
 
 @router.post("/{label_id}/verwijderen")
 def remove_label(session: DbSession, label_id: int) -> RedirectResponse:
-    """Delete the label; transactions stay, only the label goes."""
+    """Delete the label or tag; transactions stay, only the label or tag goes."""
     try:
         delete_label(session, label_id)
     except LabelError as error:
@@ -115,8 +118,11 @@ def render_list(
     data: LabelInput | None = None,
 ) -> HTMLResponse:
     """The label list page."""
+    labels = label_overviews(session)
     context: dict[str, Any] = {
-        "labels": label_overviews(session),
+        "labels": labels,
+        "main_labels": main_labels(labels),
+        "tags": tag_overviews(session),
         "notice": notice,
         "error": error,
         "data": data or LabelInput(name=""),
@@ -128,16 +134,32 @@ def render_list(
 def render_edit(
     request: Request, session: Session, label_id: int, error: str | None = None
 ) -> HTMLResponse:
-    """The edit page of one label."""
-    overviews = label_overviews(session)
-    current = find_overview(overviews, label_id)
+    """The edit page of one label or tag."""
+    labels = label_overviews(session)
+    tags = tag_overviews(session)
+    current = find_overview([*labels, *tags], label_id)
     context = {
         "current": current,
-        "others": [item for item in overviews if item.label.id != label_id],
+        "parents": [item for item in main_labels(labels) if item.label.id != label_id],
+        "merge_targets": merge_targets(current, labels, tags),
         "error": error,
     }
     status_code = HTTP_BAD_REQUEST if error else 200
     return templates.TemplateResponse(request, "label_edit.html", context, status_code=status_code)
+
+
+def merge_targets(
+    current: LabelOverview, labels: list[LabelOverview], tags: list[LabelOverview]
+) -> list[LabelOverview]:
+    """Labels or tags (the same kind) this one can be merged into."""
+    if current.label.is_tag:
+        return [item for item in tags if item.label.id != current.label.id]
+    allowed = main_labels(labels) if current.label.children else labels
+    return [
+        item
+        for item in allowed
+        if item.label.id != current.label.id and item.label.parent_id != current.label.id
+    ]
 
 
 def find_overview(overviews: list[LabelOverview], label_id: int) -> LabelOverview:
@@ -145,4 +167,4 @@ def find_overview(overviews: list[LabelOverview], label_id: int) -> LabelOvervie
     for overview in overviews:
         if overview.label.id == label_id:
             return overview
-    raise HTTPException(status_code=HTTP_NOT_FOUND, detail="Label niet gevonden")
+    raise HTTPException(status_code=HTTP_NOT_FOUND, detail="Label of tag niet gevonden")

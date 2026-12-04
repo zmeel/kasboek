@@ -8,14 +8,16 @@
 {% if notice %}<p class="notice notice-success" role="status">{{ notice }}</p>{% endif %}
 
 <section class="panel">
-  <p>Een regel is een opgeslagen zoekopdracht met een label: iedere transactie die bij de zoekopdracht past, krijgt het label.
-    Actieve regels werken automatisch bij iedere nieuwe import. Een regel haalt nooit labels weg.</p>
-  <p class="muted">Een regel maken: zoek bij <a href="/transacties">Transacties</a>, kies "Label toevoegen…" voor alle resultaten
-    en vink op de bevestigingspagina "Ook als regel opslaan" aan.</p>
+  <p>Een regel is een opgeslagen zoekopdracht met een label of tag. Een <strong>label</strong>-regel geeft het label aan
+    passende transacties die nog geen label hebben; een label dat je zelf koos wordt nooit vervangen. Bij twee label-regels
+    voor dezelfde transactie wint de oudste regel. Een <strong>tag</strong>-regel geeft de tag aan iedere passende transactie.
+    Actieve regels werken automatisch bij iedere nieuwe import. Een regel haalt nooit iets weg.</p>
+  <p class="muted">Een regel maken: zoek bij <a href="/transacties">Transacties</a>, kies "Label geven…" of "Tags toevoegen…"
+    voor alle resultaten en vink op de bevestigingspagina "Ook als regel opslaan" aan.</p>
   {% if rows %}
   <form method="post" action="/regels/toepassen" class="actions">
     <button type="submit">Alle actieve regels nu toepassen</button>
-    <span class="muted small">op alle transacties, ook als je een label eerder met de hand hebt weggehaald</span>
+    <span class="muted small">op alle transacties, ook als je een label of tag eerder met de hand hebt weggehaald</span>
   </form>
   {% endif %}
 </section>
@@ -25,7 +27,7 @@
   {% if rows %}
   <div class="table-scroll">
   <table>
-    <thead><tr><th>Label</th><th>Zoekopdracht</th><th class="num">Treffers nu</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Label of tag</th><th>Zoekopdracht</th><th class="num">Treffers nu</th><th>Status</th><th></th></tr></thead>
     <tbody>
       {% for row in rows %}
       {% set rule = row.overview.rule %}

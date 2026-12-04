@@ -197,6 +197,18 @@ details summary { cursor: pointer; color: var(--accent); margin-bottom: 0.75rem;
 .chip-list { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0 0 1rem; }
 .chip-remove { padding: 0 0.25rem; border: none; background: none; color: var(--muted); font-size: 1rem; line-height: 1; }
 .chip form { display: inline; }
+/* A tag: a square marker instead of a dot, so it differs from the one label. */
+.chip-tag { border-style: dashed; }
+.chip-tag::before { border-radius: 2px; }
+.label-group { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.label-group h3 { margin: 0; font-size: 1rem; }
+.label-group h3 + .chip-list { margin: 0; }
+.label-group form + h3 { margin-top: 1rem; }
+.bulk-part { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1rem; margin-top: 0.75rem; }
+.bulk-part > label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 20rem; font-size: 0.875rem; color: var(--muted); }
+.bulk-part > label input { width: 100%; }
+.bulk-part .actions { margin: 0; }
+.sublabel { padding-left: 1.5rem; }
 
 .badge { margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 4px; background: var(--border); color: var(--muted); font-size: 0.75rem; }
 tr.transfer td { color: var(--muted); }

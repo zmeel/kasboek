@@ -21,8 +21,8 @@ Bouw een webapplicatie, **Kasboek**, die in Docker draait en:
 1. CSV-exports van banken inleest (eerst ING betaalrekening en ING spaarrekening; later
    andere banken en financiële instellingen);
 2. de transacties opslaat in een SQLite-database, zonder dubbelingen;
-3. het mogelijk maakt om aan iedere transactie **één of meer labels** te hangen, ook in bulk
-   op basis van een zoekopdracht;
+3. het mogelijk maakt om iedere transactie **één label** (categorie, twee niveaus) en
+   **zoveel tags** als nodig te geven, ook in bulk op basis van een zoekopdracht;
 4. een **financieel overzicht** geeft, plus **gedetailleerde statistieken en grafieken**.
 
 ### Harde eisen aan de code
@@ -371,6 +371,8 @@ transactions (
   origin                TEXT NOT NULL DEFAULT 'import'
                         CHECK (origin IN ('import','mirror','manual')),  -- herkomst, zie §4.3
   mirror_of_id          INTEGER REFERENCES transactions(id) ON DELETE CASCADE,  -- origineel van een spiegelboeking
+  label_id              INTEGER REFERENCES labels(id) ON DELETE SET NULL,  -- het ene label (§5.2)
+  label_source          TEXT,             -- 'manual' | 'bulk' | 'rule'
   UNIQUE (account_id, fingerprint)
 )
 -- indexen: (account_id, booking_date), (booking_date), (counterparty_account), (amount_cents), (mirror_of_id)
@@ -379,13 +381,14 @@ labels (
   id           INTEGER PRIMARY KEY,
   name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
   color        TEXT NOT NULL DEFAULT '#888888',
-  parent_id    INTEGER REFERENCES labels(id) ON DELETE SET NULL,  -- optionele hiërarchie
-  description  TEXT
+  parent_id    INTEGER REFERENCES labels(id) ON DELETE SET NULL,  -- hoofdlabel (max. twee niveaus)
+  description  TEXT,
+  kind         TEXT NOT NULL DEFAULT 'label'   -- 'label' | 'tag'; namen uniek over beide
 )
 
-transaction_labels (
+transaction_labels (                -- alleen tags (model TransactionTag)
   transaction_id  INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-  label_id        INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  label_id        INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,  -- een tag
   source          TEXT NOT NULL,     -- 'manual' | 'bulk' | 'rule'
   created_at      TEXT NOT NULL,
   PRIMARY KEY (transaction_id, label_id)
@@ -394,7 +397,7 @@ transaction_labels (
 
 label_rules (                      -- fase 2: automatisch labelen
   id           INTEGER PRIMARY KEY,
-  label_id     INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  label_id     INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,  -- label of tag
   filter_json  TEXT NOT NULL,       -- geserialiseerde TransactionFilter
   is_active    INTEGER NOT NULL DEFAULT 1
 )
@@ -505,10 +508,12 @@ export, statistiek, label-regels):
 | `amount_min/max`    | op absolute waarde, in centen                                     |
 | `direction`         | `in` / `out` / beide                                              |
 | `account_ids`       | één of meer rekeningen                                            |
-| `labels_any`        | heeft minstens één van deze labels                                |
-| `labels_all`        | heeft al deze labels                                              |
-| `labels_none`       | heeft geen van deze labels                                        |
-| `unlabeled`         | heeft helemaal geen label                                         |
+| `labels_any`        | heeft één van deze labels; een hoofdlabel omvat zijn sublabels (URL: `label`) |
+| `labels_none`       | heeft geen van deze labels (of sublabels ervan); zonder label telt mee (URL: `niet_label`) |
+| `unlabeled`         | heeft geen label (URL: `zonder_label`)                            |
+| `tags_any`          | heeft minstens één van deze tags (URL: `tag`)                      |
+| `tags_all`          | heeft al deze tags (URL: `tag` + `tagmodus=alle`)                 |
+| `tags_none`         | heeft geen van deze tags (URL: `niet_tag`)                        |
 | `transaction_types` | Mutatiesoort / code                                               |
 | `include_transfers` | interne overboekingen meenemen (standaard: ja in lijst, nee in statistiek) |
 | `counterparty`      | exact deze naam van de tegenpartij (URL: `tegenpartij`)           |
@@ -525,52 +530,73 @@ Zoektekst: ieder woord moet ergens voorkomen (naam, omschrijving, mededelingen o
 tegenrekening), in willekeurige volgorde. Een woord dat op een bedrag lijkt (`51,48`) vindt
 ook transacties met precies dat bedrag. `%` en `_` worden letterlijk gezocht.
 
-### 5.2 Labels
+### 5.2 Labels en tags
 
-- CRUD op labels: naam, kleur, optionele bovenliggende label, omschrijving.
-- Label **hernoemen**, **samenvoegen** (alle koppelingen van A naar B, daarna A verwijderen)
-  en **verwijderen** (met telling van getroffen transacties in de bevestiging).
-- Per transactie labels toevoegen/verwijderen (HTMX, zonder pagina-reload).
+Eén eenduidig systeem, zodat niets dubbel telt:
+
+- **Label**: de categorie van een transactie. Iedere transactie heeft **hooguit één label**
+  (`transactions.label_id`). Labels hebben **twee niveaus**: hoofdlabel en sublabel
+  (bijv. "Vaste lasten / Hypotheek"). Een transactie kan ook alleen een hoofdlabel hebben.
+  Een hoofdlabel omvat zijn sublabels: filteren en totalen van "Vaste lasten" tellen de
+  sublabels mee. Een sublabel valt onder een hoofdlabel (geen derde niveau); een label met
+  sublabels kan zelf geen sublabel worden.
+- **Tag**: een vrije markering, bijv. "Vakantie 2026". Een transactie kan **zoveel tags**
+  hebben als nodig; tagtotalen kunnen overlappen. Tags hebben geen niveaus.
+- Labels en tags staan in dezelfde tabel (`labels.kind`); een naam is uniek over beide.
+- CRUD: naam, kleur, hoofdlabel (alleen labels), omschrijving. **Samenvoegen** kan alleen
+  binnen dezelfde soort; sublabels verhuizen mee (alleen naar een hoofdlabel).
+  **Verwijderen**: de transacties verliezen het label of de tag; sublabels worden
+  hoofdlabels.
+- Per transactie (HTMX): label geven of vervangen, label weghalen, tags toevoegen en
+  verwijderen.
+- **Opnieuw beginnen** (Beheer): verwijdert in één keer alle labels, tags en labelregels;
+  transacties, rekeningen en imports blijven. Vereist een aangevinkte bevestiging.
+- Migratie 0006 zette bestaande labels om: iedere transactie hield één label (een sublabel
+  vóór een hoofdlabel, daarna de oudste koppeling) en diepere niveaus schoven op tot twee.
 
 ### 5.3 Bulk-labelen (kernfunctie)
 
 1. Gebruiker zoekt met filters → resultaatlijst (gepagineerd, 50 per pagina) met het
    **totaal aantal treffers, de inkomsten, uitgaven en het netto bedrag**. Interne
    overboekingen tellen mee in het aantal, maar niet in inkomsten en uitgaven (§6.1).
-2. Knop **"Label toevoegen aan alle N resultaten"** (dus alle pagina's, niet alleen de
-   zichtbare) en **"Label verwijderen van alle N resultaten"**.
-3. Bevestigingsscherm toont N en het label.
-4. Uitvoering is één SQL-statement: `INSERT OR IGNORE INTO transaction_labels SELECT ...`
-   met exact dezelfde `TransactionFilter` → bestaande labels blijven intact, geen dubbelen.
-5. Daarnaast: individuele selectie via checkboxes voor kleine handmatige sets.
-6. `source = 'bulk'` en `created_at` worden vastgelegd, zodat een bulkactie traceerbaar is.
+2. Toepassen op **alle N resultaten** (alle pagina's) of op de **aangevinkte regels**.
+3. Acties: **label geven** (bestaand of nieuw; vervangt het huidige label), **label
+   weghalen**, **tags toevoegen** en **tags verwijderen** (meerdere tags gescheiden door een
+   komma).
+4. Bevestigingsscherm toont N, het label of de tags, en hoeveel transacties nu een ander
+   label hebben (dat wordt vervangen) of de tag al hebben.
+5. Uitvoering met exact dezelfde `TransactionFilter` in SQL (`UPDATE ... WHERE` voor het
+   label, `INSERT ... SELECT` zonder dubbelen voor tags).
+6. `source = 'bulk'` en het tijdstip worden vastgelegd, zodat een bulkactie traceerbaar is.
 
-Meerdere labels tegelijk: scheid de namen in het labelveld met een komma. De gevonden
-transacties worden eerst vastgelegd, zodat elk label op dezelfde transacties komt (ook met het
-filter "zonder label"). Na het toevoegen met filter `zonder_label` toont de lijst dezelfde
-zoekopdracht met de toegevoegde labels in plaats van `zonder_label`, zodat er direct nog een
-label bij kan.
+Na het geven van een label met filter `zonder_label` toont de lijst dezelfde zoekopdracht met
+het nieuwe label in plaats van `zonder_label`, zodat er direct tags bij kunnen.
 
 ### 5.4 Label-regels (fase 6)
 
-Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X". Bron wordt `rule`.
+Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X" of "... krijgt tag Y".
+Bron wordt `rule`.
 
-- Maken: bij bulk-labelen (toevoegen, alle resultaten) staat op de bevestigingspagina
-  "Ook als regel opslaan". De regel bewaart de hele zoekopdracht, inclusief periode.
+- Maken: bij label geven of tags toevoegen (alle resultaten) staat op de bevestigingspagina
+  "Ook als regel opslaan" (bij meerdere tags één regel per tag). De regel bewaart de hele
+  zoekopdracht, inclusief periode.
 - Opslag: `label_rules.filter_json` = de `TransactionFilter` als canonieke JSON
   (`app/db/filter_json.py`: alleen afwijkingen van de standaard, lijsten gesorteerd,
-  onbekende sleutels worden genegeerd). Een regel zonder zoekcriteria, een selectie van
-  aangevinkte transacties en een dubbele regel (zelfde label + zoekopdracht) worden geweigerd.
+  onbekende sleutels worden genegeerd; het oude `labels_all` wordt gelezen als
+  `labels_any`). Een regel zonder zoekcriteria, een selectie van aangevinkte transacties en
+  een dubbele regel (zelfde label + zoekopdracht) worden geweigerd.
 - Toepassen: actieve regels draaien na iedere import op de transacties **van die import**
-  (na de detectie van interne overboekingen). Op de pagina Labelregels (`/regels`) kan één
-  regel of alle actieve regels op **alle** transacties worden toegepast. Een regel voegt
-  alleen toe (bestaande labels blijven), en haalt nooit labels weg; labels die een regel gaf
-  blijven staan als de regel wordt verwijderd.
+  (na de detectie van interne overboekingen), in volgorde van aanmaken. Op de pagina
+  Labelregels (`/regels`) kan één regel of alle actieve regels op **alle** transacties worden
+  toegepast. Een labelregel geeft alleen een label aan transacties **zonder label** (de
+  oudste passende regel wint, een handmatig label blijft); een tagregel voegt de tag toe.
+  Regels halen nooit iets weg; wat een regel gaf blijft staan als de regel wordt verwijderd.
 - Regels volgen hun label: samenvoegen verplaatst ze naar het doellabel, een label
   verwijderen verwijdert zijn regels.
-- De pagina toont per regel het label, de zoekopdracht in woorden, het huidige aantal
-  treffers (link naar Transacties), actief/uit, nu toepassen en verwijderen. Na een import
-  meldt de importpagina hoeveel labels de regels gaven.
+- De pagina toont per regel het label of de tag, de zoekopdracht in woorden, het huidige
+  aantal treffers (link naar Transacties), actief/uit, nu toepassen en verwijderen. Na een
+  import meldt de importpagina hoeveel labels en tags de regels gaven.
+
 
 ---
 
@@ -588,12 +614,11 @@ Tenzij anders vermeld: **interne overboekingen tellen niet mee.**
 | Spaarquote     | netto resultaat / inkomsten (alleen als inkomsten > 0)            |
 | Saldo rekening | `balance_after_cents` van de laatste transactie per rekening (bij handmatige rekeningen de lopende som, §4.3); bij beleggingsrekeningen plus de waarde van de posities (§4.4) |
 | Vermogen       | som van de saldi van alle eigen rekeningen                        |
-| Labeltotaal    | **netto** som per label (een terugbetaling verlaagt de uitgaven van dat label) |
+| Labeltotaal    | **netto** som per label (een terugbetaling verlaagt de uitgaven van dat label); een hoofdlabel telt zijn sublabels mee |
 
-**Let op meerdere labels per transactie:** labeltotalen kunnen overlappen en zijn dan niet
-optelbaar. De UI toont dit expliciet (bv. "12 transacties vallen onder meerdere van de
-getoonde labels") en taartdiagrammen tonen een waarschuwing bij overlap. Transacties zonder
-label verschijnen als **"Zonder label"**.
+Een transactie heeft één label, dus labeltotalen per hoofdlabel overlappen niet en zijn
+optelbaar. Alleen **tags** kunnen overlappen (een transactie kan meerdere tags hebben); de UI
+vermeldt dat bij tagtotalen. Transacties zonder label verschijnen als **"Zonder label"**.
 
 ### 6.2 Dashboard (financieel overzicht)
 
@@ -620,8 +645,8 @@ Uitwerking (fase 4):
 - Vermogensverloop: saldo aan het eind van iedere maand (laatste maand: einde periode),
   maanden zonder transacties houden het vorige saldo. Meer dan 7 rekeningen → de kleinste
   worden samengevoegd tot "Overige rekeningen" (de palet heeft 7 kleuren).
-- Top 10 labels en tegenpartijen: **netto** uitgaven (som < 0), interne overboekingen niet
-  meegeteld; bij labels een melding als transacties onder meerdere getoonde labels vallen.
+- Top 10 labels (per hoofdlabel, inclusief sublabels) en tegenpartijen: **netto** uitgaven
+  (som < 0), interne overboekingen niet meegeteld.
 - Grafiekkleuren: vaste, op kleurenblindheid gevalideerde reeks (`--series-1..7` in
   `app.css`, eigen waarden voor donker thema). Inkomsten = reeks 1 (blauw), uitgaven =
   reeks 2 (oranje), netto/totaal = tekstkleur. Geen rood/groen-paar in grafieken.
@@ -634,8 +659,7 @@ Alle statistieken accepteren dezelfde `TransactionFilter` + periode, zodat je bv
 kunt doen op "alles met label Boodschappen op de betaalrekening in 2025".
 
 - **Per label per maand**: tabel (labels × maanden) en gestapelde staafgrafiek.
-- **Verdeling**: uitgaven per label (horizontale staaf; taart alleen bij ≤ 7 labels en geen
-  overlap).
+- **Verdeling**: uitgaven per label (horizontale staaf).
 - **Trend van één label**: maandbedragen + 3-maands voortschrijdend gemiddelde.
 - **Jaarvergelijking**: dezelfde maand over meerdere jaren.
 - **Per tegenpartij**: totaal, aantal, gemiddeld bedrag, eerste/laatste datum.
@@ -658,7 +682,11 @@ Uitwerking (fase 5), pagina `/statistieken` met tabbladen (`weergave`):
 - Labels per maand: gestapelde staven; meer dan 7 labels → de kleinste samen als "Overige
   labels". Kleuren uit de gevalideerde reeks in volgorde van grootte (labelkleuren uit de
   database staan standaard allemaal op grijs en zijn niet op onderscheidbaarheid getoetst);
-  "Zonder label" is altijd neutraal grijs. Overlap wordt vermeld.
+  "Zonder label" is altijd neutraal grijs.
+- Labels per maand en verdeling groeperen per **hoofdlabel**. Filtert de zoekopdracht op
+  precies één hoofdlabel met sublabels, dan per **sublabel**; transacties met alleen het
+  hoofdlabel heten dan "X (overig)". Ieder hoofdlabel met sublabels heeft een link "per
+  sublabel".
 - Verdeling: alleen liggende staven (geen taart), grafiek toont de 15 grootste, tabel alles,
   met aandeel in procenten.
 - Trend: van de gefilterde transacties (kies een label in het filter voor één label).
@@ -689,14 +717,14 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 | Pagina        | Inhoud                                                                 |
 |---------------|------------------------------------------------------------------------|
 | Dashboard     | §6.2                                                                   |
-| Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export van alle resultaten (`;`, `DD-MM-YYYY`, bedrag `-1234,56`, UTF-8 met BOM; kolommen o.a. labels, interne overboeking, herkomst) |
+| Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export van alle resultaten (`;`, `DD-MM-YYYY`, bedrag `-1234,56`, UTF-8 met BOM; kolommen o.a. label ("Hoofdlabel / Sublabel"), tags, interne overboeking, herkomst) |
 | Tegenrekeningen | `/transacties/tegenrekeningen`: alle tegenrekeningnummers met naam, aantal, inkomsten, uitgaven en laatste datum; aantal zonder label; zoeken, sorteren en filter "alleen met transacties zonder label" (de links openen dan alleen die transacties); eigen rekeningen gemarkeerd; een klik opent Transacties met filter `tegenrekening` (daar bulk-labelen). Onder "Meer filters" een veld Tegenrekening met suggesties (de 500 meest gebruikte) en een link naar deze lijst |
-| Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar; tegenrekening linkt naar het filter |
+| Transactie    | detail incl. originele CSV-regel, label en tags, interne-overboeking-schakelaar; tegenrekening linkt naar het filter |
 | Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #overgeslagen, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
-| Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen; link naar Labelregels (§5.4) |
+| Labels        | labelboom (hoofdlabels met sublabels, totalen inclusief sublabels) en tags, met aantallen en totalen; CRUD, hernoemen, samenvoegen; link naar Labelregels (§5.4) |
 | Statistieken  | §6.3                                                                   |
 | Rekeningen    | lijst met saldo, naam en soort aanpassen, eigen rekening zonder import toevoegen/verwijderen, mogelijke eigen rekeningen (§4.2), ander nummer bij geïmporteerde rekeningen (§4.4); per handmatige rekening een pagina met boekingen en rente (§4.3); per geïmporteerde beleggingsrekening een waardepagina (§4.4) |
-| Beheer        | database-backup downloaden (consistente kopie via SQLite online backup, `kasboek-backup-YYYY-MM-DD-HHMM.db`), uitleg terugzetten, inhoud en grootte van de database |
+| Beheer        | database-backup downloaden (consistente kopie via SQLite online backup, `kasboek-backup-YYYY-MM-DD-HHMM.db`), uitleg terugzetten, inhoud en grootte van de database; opnieuw beginnen met labelen (alle labels, tags en regels verwijderen, §5.2) |
 
 Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke updates.
 
@@ -787,8 +815,8 @@ Werk de fases in volgorde af. Een fase is klaar als alle tests, ruff en mypy gro
 - `TransactionFilter` + query-vertaling, transactiepagina met filters en totalen.
 - Labelbeheer (CRUD, hernoemen, samenvoegen), labels per transactie.
 - Bulk-labelen toevoegen/verwijderen over alle resultaten.
-- ✅ Zoek "albert heijn", label alle 137 treffers in één actie met "Boodschappen"; een
-  transactie die al een ander label had houdt dat label ook.
+- ✅ Zoek "albert heijn", label alle 137 treffers in één actie met "Boodschappen"; de
+  bevestiging meldt hoeveel transacties nu een ander label hebben (dat wordt vervangen).
 
 **Fase 4 — Financieel overzicht**
 - Dashboard volgens §6.2.

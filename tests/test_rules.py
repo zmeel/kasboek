@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 
 from app.db.filter_json import filter_from_json, filter_to_json
-from app.db.models import Label, LabelRule, TransactionLabel
+from app.db.models import KIND_TAG, Label, LabelRule, Transaction, TransactionTag
 from app.db.queries import Direction, TransactionFilter
 from app.services.import_service import run_import
 from app.services.label_service import delete_label, merge_labels
@@ -40,6 +40,8 @@ FULL_FILTER = TransactionFilter(
     labels_any=(3,),
     labels_none=(4,),
     unlabeled=True,
+    tags_any=(5,),
+    tags_none=(6,),
     transaction_types=("Betaalautomaat",),
     include_transfers=False,
     counterparty="Koffiebar",
@@ -49,13 +51,16 @@ FULL_FILTER = TransactionFilter(
 COFFEE = TransactionFilter(text="koffiebar")
 
 
-def labels_of(session: Session, label: Label) -> list[tuple[int, str]]:
-    """(transaction id, source) of every link of the label."""
+def labels_of(session: Session, label: Label) -> list[tuple[int, str | None]]:
+    """(transaction id, source) of every transaction with the label, or with the tag."""
     session.expire_all()
-    query = select(TransactionLabel.transaction_id, TransactionLabel.source).where(
-        TransactionLabel.label_id == label.id
-    )
-    return sorted((transaction_id, source) for transaction_id, source in session.execute(query))
+    if label.is_tag:
+        tag_query = select(TransactionTag.transaction_id, TransactionTag.source)
+        rows = list(session.execute(tag_query.where(TransactionTag.label_id == label.id)))
+    else:
+        label_query = select(Transaction.id, Transaction.label_source)
+        rows = list(session.execute(label_query.where(Transaction.label_id == label.id)))
+    return sorted((transaction_id, source) for transaction_id, source in rows)
 
 
 def test_filter_survives_json() -> None:
@@ -73,20 +78,29 @@ def test_unknown_json_keys_are_ignored() -> None:
     assert filter_from_json('{"text": "a", "old_option": 1}') == TransactionFilter(text="a")
 
 
+def test_old_rules_with_all_labels_read_as_one_label() -> None:
+    assert filter_from_json('{"labels_all": [3]}') == TransactionFilter(labels_any=(3,))
+
+
 def test_filter_survives_url_parameters() -> None:
-    for search in (FULL_FILTER, TransactionFilter(labels_all=(1, 2), direction=Direction.IN)):
+    for search in (FULL_FILTER, TransactionFilter(tags_all=(1, 2), direction=Direction.IN)):
         params = QueryParams(params_from_filter(search))
         assert filter_from_params(params).search == search
 
 
 def test_filter_description() -> None:
-    names = Names(labels={3: "Horeca", 4: "Werk"}, accounts={1: "Betaal", 2: "Sparen"})
+    names = Names(
+        labels={3: "Horeca", 4: "Werk", 5: "Vakantie", 6: "Zakelijk"},
+        accounts={1: "Betaal", 2: "Sparen"},
+    )
     phrases = describe_filter(FULL_FILTER, names)
     assert phrases[0] == "zoekt “koffie bar”"
     assert "vanaf 01-01-2026" in phrases
     assert "bedrag vanaf € 2,50" in phrases
     assert "met label Horeca" in phrases
     assert "zonder label Werk" in phrases
+    assert "met tag Vakantie" in phrases
+    assert "zonder tag Zakelijk" in phrases
     assert "alleen uitgaven" in phrases
     assert "rekening Betaal of Sparen" in phrases
     assert "op ma, za" in phrases
@@ -124,6 +138,35 @@ def test_apply_rule_by_hand_labels_everything_and_keeps_existing_links(
     rule = create_rule(session, coffee.id, COFFEE)
     assert apply_rule(session, rule.id) == 1
     assert labels_of(session, coffee) == [(by_hand.id, "manual"), (other.id, SOURCE_RULE)]
+
+
+def test_a_label_rule_never_replaces_a_label(session: Session) -> None:
+    coffee, lunch = make_label(session, "Koffie"), make_label(session, "Lunch")
+    chosen = make_transaction(session, description="Koffiebar")
+    attach(session, chosen, lunch)
+    rule = create_rule(session, coffee.id, COFFEE)
+    assert apply_rule(session, rule.id) == 0
+    assert labels_of(session, lunch) == [(chosen.id, "manual")]
+
+
+def test_the_oldest_label_rule_wins(session: Session) -> None:
+    coffee, drinks = make_label(session, "Koffie"), make_label(session, "Dranken")
+    transaction = make_transaction(session, description="Koffiebar")
+    create_rule(session, coffee.id, COFFEE)
+    create_rule(session, drinks.id, TransactionFilter(text="bar"))
+    assert apply_active_rules(session) == 1
+    assert labels_of(session, coffee) == [(transaction.id, SOURCE_RULE)]
+
+
+def test_a_tag_rule_adds_the_tag_next_to_the_label(session: Session) -> None:
+    coffee = make_label(session, "Koffie")
+    treat = make_label(session, "Traktatie", kind=KIND_TAG)
+    transaction = make_transaction(session, description="Koffiebar")
+    attach(session, transaction, coffee)
+    create_rule(session, treat.id, COFFEE)
+    assert apply_active_rules(session) == 1
+    assert labels_of(session, treat) == [(transaction.id, SOURCE_RULE)]
+    assert labels_of(session, coffee) == [(transaction.id, "manual")]
 
 
 def test_apply_all_active_rules(session: Session) -> None:
@@ -188,7 +231,7 @@ def test_overview_counts_current_matches(session: Session) -> None:
 def test_bulk_label_can_save_the_search_as_rule(client: TestClient, session: Session) -> None:
     make_transaction(session, description="Koffiebar")
     session.commit()
-    form = {"actie": "toevoegen", "label_name": "Koffie", "filter_query": "q=koffiebar"}
+    form = {"actie": "label_geven", "label_name": "Koffie", "filter_query": "q=koffiebar"}
     confirm = client.post("/transacties/bulk", data=form)
     assert "Ook als regel opslaan" in confirm.text
     done = client.post("/transacties/bulk/uitvoeren", data={**form, "regel": "1"})
@@ -207,7 +250,7 @@ def test_rules_page_lists_and_manages_rules(client: TestClient, session: Session
     assert "zoekt “koffiebar”" in page.text
     assert 'href="/transacties?q=koffiebar"' in page.text
     applied = client.post(f"/regels/{rule.id}/toepassen")
-    assert "De regel heeft 1 labels toegevoegd." in applied.text
+    assert "De regel heeft 1 labels of tags gegeven." in applied.text
     switched = client.post(f"/regels/{rule.id}/actief", data={"is_active": "false"})
     assert "De regel staat uit." in switched.text
     deleted = client.post(f"/regels/{rule.id}/verwijderen")
@@ -220,7 +263,7 @@ def test_apply_all_rules_via_page(client: TestClient, session: Session) -> None:
     make_transaction(session, description="Koffiebar")
     create_rule(session, coffee.id, COFFEE)
     response = client.post("/regels/toepassen")
-    assert "De regels hebben 1 labels toegevoegd." in response.text
+    assert "De regels hebben 1 labels en tags gegeven." in response.text
 
 
 def test_import_page_reports_rule_labels(client: TestClient, session: Session) -> None:
@@ -228,4 +271,4 @@ def test_import_page_reports_rule_labels(client: TestClient, session: Session) -
     create_rule(session, coffee.id, COFFEE)
     batch = run_import(session, "ing.csv", fixture_bytes("ing_checking_jan_feb.csv"))
     response = client.get(f"/importeren?geimporteerd={batch.id}")
-    assert "Labelregels hebben 2 labels toegekend." in response.text
+    assert "Labelregels hebben 2 labels en tags toegekend." in response.text

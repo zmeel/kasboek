@@ -1,8 +1,13 @@
-"""Label rules: a saved search plus a label. Every matching transaction gets the label.
+"""Label rules: a saved search plus a label or tag.
+
+A rule with a label gives it to matching transactions that have no label yet; it never
+replaces a label. A rule with a tag adds the tag to every matching transaction. Rules run
+in the order they were made, so with two label rules for one transaction the oldest wins.
 
 Rules run on the transactions of every new import, and on all transactions when the user
-asks for it. Links made by a rule get source "rule". A rule never removes a label, so a
-label the user removed by hand comes back only when the rules are applied to everything.
+asks for it. What a rule gives gets source "rule". A rule never removes anything, so a
+tag or label the user removed by hand comes back only when the rules are applied to
+everything.
 """
 
 from dataclasses import dataclass, replace
@@ -11,9 +16,9 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.filter_json import filter_from_json, filter_to_json
-from app.db.models import LabelRule, Transaction, TransactionLabel
+from app.db.models import LabelRule, Transaction, TransactionTag
 from app.db.queries import TransactionFilter, filter_conditions
-from app.services.label_service import add_label_where, require_label
+from app.services.label_service import add_tag_where, require_label, set_label_where
 from app.services.search_service import calculate_totals
 
 SOURCE_RULE = "rule"
@@ -33,7 +38,7 @@ class RuleOverview:
 
 
 def rule_overviews(session: Session) -> list[RuleOverview]:
-    """All rules, grouped by label name, with their current number of matches."""
+    """All rules, grouped by label or tag name, with their current number of matches."""
     query = select(LabelRule).options(joinedload(LabelRule.label)).order_by(LabelRule.id)
     rules = sorted(session.scalars(query), key=lambda rule: rule.label.name.lower())
     overviews = []
@@ -44,7 +49,7 @@ def rule_overviews(session: Session) -> list[RuleOverview]:
 
 
 def create_rule(session: Session, label_id: int, search: TransactionFilter) -> LabelRule:
-    """Save the search as a rule for the label."""
+    """Save the search as a rule for the label or tag."""
     require_label(session, label_id)
     filter_json = filter_to_json(validated_search(search))
     if find_rule(session, label_id, filter_json) is not None:
@@ -89,13 +94,13 @@ def set_rule_active(session: Session, rule_id: int, is_active: bool) -> None:
 
 
 def delete_rule(session: Session, rule_id: int) -> None:
-    """Remove the rule; labels it already gave stay."""
+    """Remove the rule; what it already gave stays."""
     session.delete(require_rule(session, rule_id))
     session.commit()
 
 
 def apply_rule(session: Session, rule_id: int) -> int:
-    """Apply one rule (active or not) to all transactions. Returns the labels added."""
+    """Apply one rule (active or not) to all transactions. Returns how many it gave."""
     added = apply(session, require_rule(session, rule_id), [])
     session.commit()
     return added
@@ -104,25 +109,32 @@ def apply_rule(session: Session, rule_id: int) -> int:
 def apply_active_rules(session: Session, batch_id: int | None = None) -> int:
     """Apply every active rule, to one import batch or to all transactions (no commit).
 
-    Returns the number of labels added.
+    Returns the number of labels and tags given.
     """
     only_batch = [Transaction.import_batch_id == batch_id] if batch_id is not None else []
-    rules = session.scalars(select(LabelRule).where(LabelRule.is_active.is_(True)))
+    active = select(LabelRule).where(LabelRule.is_active.is_(True)).order_by(LabelRule.id)
+    rules = session.scalars(active.options(joinedload(LabelRule.label)))
     return sum(apply(session, rule, only_batch) for rule in rules)
 
 
 def apply(session: Session, rule: LabelRule, extra: list[ColumnElement[bool]]) -> int:
-    """Give the rule's label to the matching transactions."""
+    """Give the rule's tag, or its label (only to transactions without one)."""
     conditions = [*filter_conditions(filter_from_json(rule.filter_json)), *extra]
-    return add_label_where(session, conditions, rule.label_id, SOURCE_RULE)
+    if rule.label.is_tag:
+        return add_tag_where(session, conditions, rule.label_id, SOURCE_RULE)
+    return set_label_where(session, conditions, rule.label_id, SOURCE_RULE, only_unlabeled=True)
 
 
 def rule_label_count(session: Session, batch_id: int) -> int:
-    """How many labels the rules gave to the transactions of an import."""
-    query = (
-        select(func.count())
-        .select_from(TransactionLabel)
-        .join(Transaction, Transaction.id == TransactionLabel.transaction_id)
-        .where(Transaction.import_batch_id == batch_id, TransactionLabel.source == SOURCE_RULE)
+    """How many labels and tags the rules gave to the transactions of an import."""
+    in_batch = Transaction.import_batch_id == batch_id
+    labels = select(func.count(Transaction.id)).where(
+        in_batch, Transaction.label_id.is_not(None), Transaction.label_source == SOURCE_RULE
     )
-    return session.scalar(query) or 0
+    tags = (
+        select(func.count())
+        .select_from(TransactionTag)
+        .join(Transaction, Transaction.id == TransactionTag.transaction_id)
+        .where(in_batch, TransactionTag.source == SOURCE_RULE)
+    )
+    return (session.scalar(labels) or 0) + (session.scalar(tags) or 0)

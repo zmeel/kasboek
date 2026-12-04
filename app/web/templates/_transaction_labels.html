@@ -1,25 +1,48 @@
-{% from "_macros.html" import label_options %}
-<div id="labels">
+{% from "_macros.html" import label_chip, label_options %}
+<div id="labels" class="label-group">
   {% if label_error %}<p class="notice notice-error" role="alert">{{ label_error }}</p>{% endif %}
+  <h3>Label</h3>
   <ul class="chip-list">
-    {% for link in transaction.label_links | sort(attribute="label.name") %}
-    <li class="chip" style="--label-color: {{ link.label.color }}">
-      {{ link.label.name }}
-      <form method="post" action="/transacties/{{ transaction.id }}/labels/{{ link.label.id }}/verwijderen"
-            hx-post="/transacties/{{ transaction.id }}/labels/{{ link.label.id }}/verwijderen"
-            hx-target="#labels" hx-swap="outerHTML">
-        <button type="submit" class="chip-remove" aria-label="Label {{ link.label.name }} verwijderen">×</button>
+    {% if transaction.label %}
+    <li class="chip" style="--label-color: {{ transaction.label.color }}">
+      {{ transaction.label.path }}
+      <form method="post" action="/transacties/{{ transaction.id }}/label/weghalen"
+            hx-post="/transacties/{{ transaction.id }}/label/weghalen" hx-target="#labels" hx-swap="outerHTML">
+        <button type="submit" class="chip-remove" aria-label="Label {{ transaction.label.name }} weghalen">×</button>
       </form>
     </li>
     {% else %}
-    <li class="muted">Nog geen labels.</li>
-    {% endfor %}
+    <li class="muted">Nog geen label.</li>
+    {% endif %}
   </ul>
-  <form method="post" action="/transacties/{{ transaction.id }}/labels"
-        hx-post="/transacties/{{ transaction.id }}/labels" hx-target="#labels" hx-swap="outerHTML"
+  <form method="post" action="/transacties/{{ transaction.id }}/label"
+        hx-post="/transacties/{{ transaction.id }}/label" hx-target="#labels" hx-swap="outerHTML"
         class="upload-form">
     <input type="text" name="label_name" list="detail-label-options" placeholder="bestaand of nieuw label" autocomplete="off" required aria-label="Label">
-    <button type="submit">Toevoegen</button>
+    <button type="submit">{{ "Vervangen" if transaction.label else "Label geven" }}</button>
     {{ label_options(labels, id="detail-label-options") }}
+  </form>
+
+  <h3>Tags</h3>
+  <ul class="chip-list">
+    {% for tag in transaction.tags %}
+    <li class="chip chip-tag" style="--label-color: {{ tag.color }}">
+      {{ tag.name }}
+      <form method="post" action="/transacties/{{ transaction.id }}/tags/{{ tag.id }}/verwijderen"
+            hx-post="/transacties/{{ transaction.id }}/tags/{{ tag.id }}/verwijderen"
+            hx-target="#labels" hx-swap="outerHTML">
+        <button type="submit" class="chip-remove" aria-label="Tag {{ tag.name }} verwijderen">×</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="muted">Geen tags.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/transacties/{{ transaction.id }}/tags"
+        hx-post="/transacties/{{ transaction.id }}/tags" hx-target="#labels" hx-swap="outerHTML"
+        class="upload-form">
+    <input type="text" name="tag_name" list="detail-tag-options" placeholder="bestaande of nieuwe tag" autocomplete="off" required aria-label="Tag">
+    <button type="submit">Tag toevoegen</button>
+    {{ label_options(tags, id="detail-tag-options") }}
   </form>
 </div>
