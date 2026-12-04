@@ -8,7 +8,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.models import Label, Transaction
-from app.services.counterparty_account_service import AccountSort, counterparty_accounts
+from app.services.counterparty_account_service import (
+    AccountQuery,
+    AccountSort,
+    counterparty_accounts,
+)
 from app.services.export_service import export_csv
 from app.services.label_service import (
     LabelError,
@@ -83,14 +87,17 @@ def export_transactions(request: Request, session: DbSession) -> Response:
 
 @router.get("/tegenrekeningen", response_class=HTMLResponse)
 def counterparty_account_list(
-    request: Request, session: DbSession, zoek: str = "", sorteer: str = ""
+    request: Request,
+    session: DbSession,
+    zoek: str = "",
+    sorteer: str = "",
+    zonder_label: str = "",
 ) -> HTMLResponse:
     """Every counterparty account number; each links to its transactions."""
-    order = account_sort(sorteer)
+    query = AccountQuery(zoek or None, account_sort(sorteer), unlabeled_only=bool(zonder_label))
     context = {
-        "items": counterparty_accounts(session, zoek or None, order),
-        "search": zoek,
-        "order": order,
+        "items": counterparty_accounts(session, query),
+        "query": query,
         "sort_orders": list(AccountSort),
     }
     return templates.TemplateResponse(request, "counterparty_accounts.html", context)
@@ -172,7 +179,9 @@ def filter_choices(session: Session) -> dict[str, Any]:
         "labels": label_overviews(session),
         "transaction_types": list_transaction_types(session),
         "sort_orders": list(SortOrder),
-        "counterparty_accounts": counterparty_accounts(session, limit=SUGGESTED_ACCOUNTS),
+        "counterparty_accounts": counterparty_accounts(
+            session, AccountQuery(limit=SUGGESTED_ACCOUNTS)
+        ),
     }
 
 

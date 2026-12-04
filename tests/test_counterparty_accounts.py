@@ -3,15 +3,21 @@
 from datetime import date
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 
+from app.db.models import Transaction
 from app.db.queries import TransactionFilter
-from app.services.counterparty_account_service import AccountSort, counterparty_accounts
+from app.services.counterparty_account_service import (
+    AccountQuery,
+    AccountSort,
+    counterparty_accounts,
+)
 from app.services.search_service import search_transactions
 from app.web.filter_description import Names, describe_filter
 from app.web.filter_params import filter_from_params
-from tests.factories import make_account, make_transaction
+from tests.factories import attach, make_account, make_label, make_transaction
 
 BAKERY = "NL00TEST0000000005"
 LANDLORD = "NL00TEST0000000006"
@@ -65,12 +71,12 @@ def test_overview_counts_and_sums_per_account(session: Session) -> None:
 
 def test_overview_sorts_and_searches(session: Session) -> None:
     seed(session)
-    by_expenses = counterparty_accounts(session, order=AccountSort.EXPENSES)
+    by_expenses = counterparty_accounts(session, AccountQuery(order=AccountSort.EXPENSES))
     assert [item.account_number for item in by_expenses] == [LANDLORD, BAKERY]
-    found = counterparty_accounts(session, "verhuur")
+    found = counterparty_accounts(session, AccountQuery("verhuur"))
     assert [item.account_number for item in found] == [LANDLORD]
-    assert counterparty_accounts(session, "0006") == found
-    assert len(counterparty_accounts(session, limit=1)) == 1
+    assert counterparty_accounts(session, AccountQuery("0006")) == found
+    assert len(counterparty_accounts(session, AccountQuery(limit=1))) == 1
 
 
 def test_overview_marks_own_accounts(session: Session) -> None:
@@ -116,3 +122,41 @@ def test_detail_page_links_to_the_account(client: TestClient, session: Session) 
     session.commit()
     page = client.get(f"/transacties/{transaction.id}")
     assert f'href="/transacties?tegenrekening={BAKERY}"' in page.text
+
+
+def label_bakery(session: Session, count: int) -> None:
+    """Give the first `count` bakery transactions a label."""
+    label = make_label(session, "Brood")
+    for transaction in session.scalars(
+        select(Transaction).where(Transaction.counterparty_account == BAKERY).limit(count)
+    ):
+        attach(session, transaction, label)
+    session.commit()
+
+
+def test_overview_counts_unlabeled_transactions(session: Session) -> None:
+    seed(session)
+    label_bakery(session, 3)
+    counts = {item.account_number: item.unlabeled_count for item in counterparty_accounts(session)}
+    assert counts == {BAKERY: 1, LANDLORD: 1}
+    by_unlabeled = counterparty_accounts(session, AccountQuery(order=AccountSort.UNLABELED))
+    assert by_unlabeled[0].unlabeled_count == 1
+
+
+def test_overview_without_label_leaves_out_fully_labelled_accounts(session: Session) -> None:
+    seed(session)
+    label_bakery(session, 4)
+    found = counterparty_accounts(session, AccountQuery(unlabeled_only=True))
+    assert [item.account_number for item in found] == [LANDLORD]
+
+
+def test_overview_page_without_label_links_to_unlabeled_transactions(
+    client: TestClient, session: Session
+) -> None:
+    seed(session)
+    label_bakery(session, 4)
+    page = client.get("/transacties/tegenrekeningen?zonder_label=1")
+    assert BAKERY not in page.text
+    assert f"/transacties?tegenrekening={LANDLORD}&amp;zonder_label=1" in page.text
+    label_bakery_all = client.get("/transacties/tegenrekeningen?zonder_label=1&zoek=bakker")
+    assert "Geen tegenrekeningen gevonden." in label_bakery_all.text
