@@ -105,7 +105,7 @@
       <tr>
         <td class="small">{{ item.account_number }}{% if item.institution %}<div class="muted">{{ item.institution }}</div>{% endif %}</td>
         <td class="small">{{ item.counterparty_name or "–" }}</td>
-        <td class="num"><a href="/transacties?q={{ item.account_number }}">{{ item.transaction_count }}</a></td>
+        <td class="num"><a href="/transacties?tegenrekening={{ item.account_number | urlencode }}">{{ item.transaction_count }}</a></td>
         <td class="num nowrap">{{ amount(item.total_cents) }}</td>
         <td class="nowrap">{{ item.last_date | dutch_date }}</td>
         <td>

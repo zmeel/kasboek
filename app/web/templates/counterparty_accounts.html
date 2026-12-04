@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import amount %}
+{% block title %}Tegenrekeningen · Kasboek{% endblock %}
+{% block content %}
+{% set sort_names = {"aantal": "Meeste transacties", "naam": "Naam", "laatste": "Laatst gebruikt",
+  "uitgaven": "Meeste uitgaven", "inkomsten": "Meeste inkomsten"} %}
+<p><a href="/transacties">← Transacties</a></p>
+<h1>Tegenrekeningen</h1>
+<p class="muted">Alle rekeningnummers waarmee je geld hebt uitgewisseld. Klik op een nummer voor de transacties;
+  daar kun je ze in één keer labelen.</p>
+
+<form method="get" action="/transacties/tegenrekeningen" class="panel filter-row">
+  <label class="grow">Zoeken <input type="search" name="zoek" value="{{ search }}" placeholder="nummer of naam"></label>
+  <label>Sorteren
+    <select name="sorteer">
+      {% for sort in sort_orders %}
+      <option value="{{ sort.value }}" {% if sort == order %}selected{% endif %}>{{ sort_names[sort.value] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="actions"><button type="submit">Tonen</button>{% if search %} <a href="/transacties/tegenrekeningen?sorteer={{ order.value }}">Alles tonen</a>{% endif %}</div>
+</form>
+
+<section class="panel">
+  {% if items %}
+  <p class="muted small">{{ items | length | thousands }} {{ "tegenrekening" if items | length == 1 else "tegenrekeningen" }}. Interne overboekingen tellen hier mee.</p>
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Tegenrekening</th><th>Naam</th><th class="num">Aantal</th><th class="num">Inkomsten</th><th class="num">Uitgaven</th><th>Laatste</th></tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td class="nowrap"><a href="/transacties?tegenrekening={{ item.account_number | urlencode }}">{{ item.account_number }}</a>
+          {% if item.is_own %}<span class="muted small">· eigen rekening</span>{% endif %}</td>
+        <td>{{ item.name or "–" }}</td>
+        <td class="num">{{ item.transaction_count | thousands }}</td>
+        <td class="num nowrap">{{ amount(item.income_cents) if item.income_cents else "–" }}</td>
+        <td class="num nowrap">{{ amount(item.expense_cents) if item.expense_cents else "–" }}</td>
+        <td class="nowrap">{{ item.last_date | dutch_date }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Staan er bij één nummer verschillende namen, dan toont Kasboek er één. Transacties zonder tegenrekening
+    (zoals pinbetalingen) staan hier niet in; die vind je via Statistieken → Tegenpartijen.</p>
+  {% else %}
+  <p class="muted">Geen tegenrekeningen gevonden.</p>
+  {% endif %}
+</section>
+{% endblock %}

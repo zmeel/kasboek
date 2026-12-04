@@ -11,7 +11,7 @@
     <dt>Bedrag</dt><dd>{{ amount(transaction.amount_cents) }}</dd>
     <dt>Rekening</dt><dd>{{ transaction.account.display_name }}</dd>
     {% if transaction.counterparty_name %}<dt>Tegenpartij</dt><dd>{{ transaction.counterparty_name }}</dd>{% endif %}
-    {% if transaction.counterparty_account %}<dt>Tegenrekening</dt><dd>{{ transaction.counterparty_account }}</dd>{% endif %}
+    {% if transaction.counterparty_account %}<dt>Tegenrekening</dt><dd><a href="/transacties?tegenrekening={{ transaction.counterparty_account | urlencode }}" title="Alle transacties met deze tegenrekening">{{ transaction.counterparty_account }}</a></dd>{% endif %}
     {% if transaction.transaction_type %}<dt>Mutatiesoort</dt><dd>{{ transaction.transaction_type }}{% if transaction.transaction_code %} ({{ transaction.transaction_code }}){% endif %}</dd>{% endif %}
     {% if transaction.balance_after_cents is not none %}<dt>Saldo na mutatie</dt><dd>{{ transaction.balance_after_cents | euro }}</dd>{% endif %}
     {% if transaction.notes %}<dt>Mededelingen</dt><dd>{{ transaction.notes }}</dd>{% endif %}

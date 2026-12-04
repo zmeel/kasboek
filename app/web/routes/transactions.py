@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.models import Label, Transaction
+from app.services.counterparty_account_service import AccountSort, counterparty_accounts
 from app.services.export_service import export_csv
 from app.services.label_service import (
     LabelError,
@@ -32,6 +33,7 @@ from app.web.templating import templates
 router = APIRouter(prefix="/transacties")
 
 HTTP_NOT_FOUND = 404
+SUGGESTED_ACCOUNTS = 500  # suggestions in the filter field; the full list has its own page
 HTTP_SEE_OTHER = 303
 BULK_MESSAGES = {
     "toegevoegd": "Label '{label}' is toegevoegd aan {count} transacties.",
@@ -77,6 +79,21 @@ def export_transactions(request: Request, session: DbSession) -> Response:
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/tegenrekeningen", response_class=HTMLResponse)
+def counterparty_account_list(
+    request: Request, session: DbSession, zoek: str = "", sorteer: str = ""
+) -> HTMLResponse:
+    """Every counterparty account number; each links to its transactions."""
+    order = account_sort(sorteer)
+    context = {
+        "items": counterparty_accounts(session, zoek or None, order),
+        "search": zoek,
+        "order": order,
+        "sort_orders": list(AccountSort),
+    }
+    return templates.TemplateResponse(request, "counterparty_accounts.html", context)
 
 
 @router.get("/{transaction_id}", response_class=HTMLResponse)
@@ -155,7 +172,16 @@ def filter_choices(session: Session) -> dict[str, Any]:
         "labels": label_overviews(session),
         "transaction_types": list_transaction_types(session),
         "sort_orders": list(SortOrder),
+        "counterparty_accounts": counterparty_accounts(session, limit=SUGGESTED_ACCOUNTS),
     }
+
+
+def account_sort(value: str) -> AccountSort:
+    """The requested order of the counterparty accounts, most transactions first by default."""
+    try:
+        return AccountSort(value or AccountSort.COUNT)
+    except ValueError:
+        return AccountSort.COUNT
 
 
 def sort_order(value: str | None) -> SortOrder:

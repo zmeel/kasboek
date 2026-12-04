@@ -38,6 +38,8 @@ def text_phrases(search: TransactionFilter) -> list[str]:
         phrases.append(f"zoekt “{search.text}”")
     if search.counterparty:
         phrases.append(f"tegenpartij {search.counterparty}")
+    if search.counterparty_account:
+        phrases.append(f"tegenrekening {search.counterparty_account}")
     if search.date_from:
         phrases.append(f"vanaf {format_date(search.date_from)}")
     if search.date_to:

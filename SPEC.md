@@ -512,6 +512,7 @@ export, statistiek, label-regels):
 | `transaction_types` | Mutatiesoort / code                                               |
 | `include_transfers` | interne overboekingen meenemen (standaard: ja in lijst, nee in statistiek) |
 | `counterparty`      | exact deze naam van de tegenpartij (URL: `tegenpartij`)           |
+| `counterparty_account` | exact dit (genormaliseerde) tegenrekeningnummer (URL: `tegenrekening`) |
 | `weekdays`          | ISO-weekdagen 1 (ma) t/m 7 (zo) (URL: `weekdag`)                  |
 
 `db/queries.py` vertaalt een `TransactionFilter` naar een SQLAlchemy `WHERE`-clausule.
@@ -683,7 +684,8 @@ UI-taal: **Nederlands**. Datums `DD-MM-YYYY`, bedragen `€ 1.234,56`, uitgaven 
 |---------------|------------------------------------------------------------------------|
 | Dashboard     | §6.2                                                                   |
 | Transacties   | filters, resultaatlijst, totalen, per-regel labels, bulk-labelen, CSV-export van alle resultaten (`;`, `DD-MM-YYYY`, bedrag `-1234,56`, UTF-8 met BOM; kolommen o.a. labels, interne overboeking, herkomst) |
-| Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar |
+| Tegenrekeningen | `/transacties/tegenrekeningen`: alle tegenrekeningnummers met naam, aantal, inkomsten, uitgaven en laatste datum; zoeken en sorteren; eigen rekeningen gemarkeerd; een klik opent Transacties met filter `tegenrekening` (daar bulk-labelen). Onder "Meer filters" een veld Tegenrekening met suggesties (de 500 meest gebruikte) en een link naar deze lijst |
+| Transactie    | detail incl. originele CSV-regel, labels, interne-overboeking-schakelaar; tegenrekening linkt naar het filter |
 | Importeren    | upload → **preview** (gedetecteerd formaat, rekening, #nieuw, #duplicaat, #overgeslagen, #fout met redenen) → bevestigen; importgeschiedenis met mogelijkheid een batch terug te draaien |
 | Labels        | lijst met aantallen en totalen, CRUD, hernoemen, samenvoegen; link naar Labelregels (§5.4) |
 | Statistieken  | §6.3                                                                   |

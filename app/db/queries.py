@@ -45,6 +45,7 @@ class TransactionFilter:
     include_transfers: bool = True
     transaction_ids: tuple[int, ...] = ()
     counterparty: str | None = None
+    counterparty_account: str | None = None  # normalised, see importers.fields
     weekdays: tuple[int, ...] = ()  # ISO: 1 = Monday ... 7 = Sunday
 
 
@@ -64,6 +65,7 @@ def filter_conditions(search: TransactionFilter) -> list[Condition]:
         transfer_conditions,
         id_conditions,
         counterparty_conditions,
+        counterparty_account_conditions,
         weekday_conditions,
     ]
     return [condition for build in builders for condition in build(search)]
@@ -197,6 +199,13 @@ def counterparty_conditions(search: TransactionFilter) -> list[Condition]:
     if search.counterparty is None:
         return []
     return [Transaction.counterparty_name == search.counterparty]
+
+
+def counterparty_account_conditions(search: TransactionFilter) -> list[Condition]:
+    """Exactly this counterparty account number."""
+    if search.counterparty_account is None:
+        return []
+    return [Transaction.counterparty_account == search.counterparty_account]
 
 
 def weekday_conditions(search: TransactionFilter) -> list[Condition]:

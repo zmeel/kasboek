@@ -43,6 +43,7 @@ FULL_FILTER = TransactionFilter(
     transaction_types=("Betaalautomaat",),
     include_transfers=False,
     counterparty="Koffiebar",
+    counterparty_account="NL00TEST0000000005",
     weekdays=(1, 6),
 )
 COFFEE = TransactionFilter(text="koffiebar")

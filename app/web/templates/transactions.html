@@ -9,6 +9,7 @@
 {% set excluded_labels = params.getlist("niet_label") %}
 {% set chosen_accounts = params.getlist("rekening") %}
 {% set chosen_types = params.getlist("soort") %}
+{% set chosen_counterparty_account = params.get("tegenrekening", "") %}
 
 <h1>Transacties</h1>
 
@@ -51,11 +52,21 @@
   </div>
   {% endif %}
 
-  <details {% if chosen_labels or excluded_labels or chosen_accounts or chosen_types or params.get('min') or params.get('max') or params.get('zonder_label') or params.get('zonder_overboekingen') %}open{% endif %}>
+  <details {% if chosen_labels or excluded_labels or chosen_accounts or chosen_types or params.get('min') or params.get('max') or params.get('zonder_label') or params.get('zonder_overboekingen') or chosen_counterparty_account %}open{% endif %}>
     <summary>Meer filters</summary>
     <div class="filter-row">
       <label>Bedrag vanaf <input type="text" inputmode="decimal" name="min" value="{{ params.get('min', '') }}" placeholder="0,00" size="8"></label>
       <label>Bedrag tot en met <input type="text" inputmode="decimal" name="max" value="{{ params.get('max', '') }}" placeholder="0,00" size="8"></label>
+      <label>Tegenrekening
+        <input type="text" name="tegenrekening" value="{{ chosen_counterparty_account }}" list="counterparty-account-options"
+               placeholder="IBAN" autocomplete="off" size="22">
+        <a href="/transacties/tegenrekeningen" class="small">Alle tegenrekeningen</a>
+      </label>
+      <datalist id="counterparty-account-options">
+        {% for item in counterparty_accounts %}
+        <option value="{{ item.account_number }}">{{ item.name or "" }} · {{ item.transaction_count }}×</option>
+        {% endfor %}
+      </datalist>
       {% if accounts | length > 1 %}
       <fieldset>
         <legend>Rekening</legend>

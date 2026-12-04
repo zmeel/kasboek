@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from starlette.datastructures import ImmutableMultiDict
 
 from app.db.queries import DAYS_PER_WEEK, Direction, TransactionFilter
+from app.importers.fields import normalize_account_number
 from app.money import format_plain_amount, parse_amount
 
 TEXT = "q"
@@ -25,6 +26,7 @@ UNLABELED = "zonder_label"
 TRANSACTION_TYPE = "soort"
 HIDE_TRANSFERS = "zonder_overboekingen"
 COUNTERPARTY = "tegenpartij"
+COUNTERPARTY_ACCOUNT = "tegenrekening"
 WEEKDAY = "weekdag"
 PAGE = "pagina"
 DIRECTION_NAMES = {Direction.IN: "in", Direction.OUT: "uit"}
@@ -54,9 +56,12 @@ def filter_from_params(params: MultiValues) -> ParsedFilter:
 
 
 def value_fields(params: MultiValues, errors: list[str]) -> dict[str, Any]:
-    """Free text, period and amount range."""
+    """Free text, counterparty account, period and amount range."""
     return {
         "text": text_value(params, TEXT),
+        "counterparty_account": normalize_account_number(
+            text_value(params, COUNTERPARTY_ACCOUNT) or ""
+        ),
         "date_from": date_value(params, DATE_FROM, errors),
         "date_to": date_value(params, DATE_TO, errors),
         "amount_min_cents": amount_value(params, AMOUNT_MIN, errors),
@@ -162,6 +167,7 @@ def value_pairs(search: TransactionFilter) -> list[tuple[str, str]]:
         AMOUNT_MIN: plain_or_none(search.amount_min_cents),
         AMOUNT_MAX: plain_or_none(search.amount_max_cents),
         COUNTERPARTY: search.counterparty,
+        COUNTERPARTY_ACCOUNT: search.counterparty_account,
     }
     return [(key, value) for key, value in values.items() if value is not None]
 
