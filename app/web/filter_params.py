@@ -33,7 +33,7 @@ DIRECTION_NAMES = {Direction.IN: "in", Direction.OUT: "uit"}
 SORT = "sorteer"
 
 # Parameters that describe the view or a message, not the search itself.
-NON_FILTER_PARAMS = {PAGE, SORT, "bulk", "aantal", "label_id", "fout", "regel"}
+NON_FILTER_PARAMS = {PAGE, SORT, "bulk", "aantal", "label_id", "fout", "regel", "vervolg"}
 
 
 # Query parameters and form data both are a MultiDict (a key can occur more than once).

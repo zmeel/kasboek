@@ -51,7 +51,8 @@ def test_bulk_add_to_all_results(client: TestClient, session: Session) -> None:
     seed(session)
     form = {"actie": "toevoegen", "label_name": "Boodschappen", "filter_query": "q=heijn"}
     confirm = client.post("/transacties/bulk", data=form)
-    assert "toevoegen aan <strong>3</strong> transacties" in confirm.text
+    assert "toevoegen aan de 3 gevonden transacties" in confirm.text
+    assert "→ <strong>3</strong> transacties" in confirm.text
     assert "(nieuw label)" in confirm.text
     done = client.post("/transacties/bulk/uitvoeren", data=form)
     assert "Label &#39;Boodschappen&#39; is toegevoegd aan 3 transacties." in done.text

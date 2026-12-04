@@ -2,18 +2,24 @@
 {% from "_macros.html" import label_chip %}
 {% block title %}Bevestigen · Kasboek{% endblock %}
 {% block content %}
-<h1>{{ "Label toevoegen" if is_add else "Label verwijderen" }}</h1>
+{% set several = choices | length > 1 %}
+<h1>{% if is_add %}{{ "Labels toevoegen" if several else "Label toevoegen" }}{% else %}{{ "Labels verwijderen" if several else "Label verwijderen" }}{% endif %}</h1>
 
 <section class="panel">
-  {% if is_add %}
-    <p>Label {% if label %}{{ label_chip(label) }}{% else %}<strong>{{ form.label_name }}</strong> (nieuw label){% endif %}
-      toevoegen aan <strong>{{ total - already }}</strong> transacties.</p>
-    {% if already %}<p class="muted">{{ already }} van de {{ total }} transacties hebben dit label al; die blijven ongewijzigd.</p>{% endif %}
-    <p class="muted">Labels die deze transacties al hebben, blijven staan.</p>
-  {% else %}
-    <p>Label {{ label_chip(label) }} verwijderen van <strong>{{ already }}</strong> transacties.</p>
-    {% if total - already %}<p class="muted">{{ total - already }} van de {{ total }} transacties hebben dit label niet.</p>{% endif %}
-  {% endif %}
+  <p>{{ "Deze labels" if several else "Dit label" }} {{ "toevoegen aan" if is_add else "verwijderen van" }} de {{ total }} gevonden transacties:</p>
+  <ul class="bulk-labels">
+    {% for choice in choices %}
+    <li>
+      {% if choice.label %}{{ label_chip(choice.label) }}{% else %}<strong>{{ choice.name }}</strong> (nieuw label){% endif %}
+      {% if is_add %}
+      → <strong>{{ total - choice.already }}</strong> transacties{% if choice.already %} <span class="muted">({{ choice.already }} hebben het al)</span>{% endif %}
+      {% else %}
+      → <strong>{{ choice.already }}</strong> transacties{% if total - choice.already %} <span class="muted">({{ total - choice.already }} hebben het niet)</span>{% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if is_add %}<p class="muted">Labels die deze transacties al hebben, blijven staan.</p>{% endif %}
 </section>
 
 <form method="post" action="/transacties/bulk/uitvoeren">
@@ -24,10 +30,10 @@
   {% for selected_id in form.selected_ids %}<input type="hidden" name="id" value="{{ selected_id }}">{% endfor %}
   {% if is_add and form.scope != "geselecteerd" %}
   <p><label class="check"><input type="checkbox" name="regel" value="1"> Ook als regel opslaan: transacties uit nieuwe imports
-    die bij deze zoekopdracht passen krijgen dit label automatisch (<a href="/regels">regels</a>)</label></p>
+    die bij deze zoekopdracht passen krijgen {{ "deze labels" if several else "dit label" }} automatisch (<a href="/regels">regels</a>)</label></p>
   {% endif %}
   <div class="actions">
-  <button type="submit" {% if not is_add and already == 0 %}disabled{% endif %}>
+  <button type="submit" {% if not is_add and choices | sum(attribute="already") == 0 %}disabled{% endif %}>
     {{ "Toevoegen" if is_add else "Verwijderen" }}
   </button>
   <a href="/transacties?{{ form.filter_query }}">Annuleren</a>

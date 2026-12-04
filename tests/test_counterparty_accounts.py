@@ -160,3 +160,67 @@ def test_overview_page_without_label_links_to_unlabeled_transactions(
     assert f"/transacties?tegenrekening={LANDLORD}&amp;zonder_label=1" in page.text
     label_bakery_all = client.get("/transacties/tegenrekeningen?zonder_label=1&zoek=bakker")
     assert "Geen tegenrekeningen gevonden." in label_bakery_all.text
+
+
+UNLABELED_BAKERY = {
+    "actie": "toevoegen",
+    "filter_query": f"tegenrekening={BAKERY}&zonder_label=1",
+    "scope": "alle",
+}
+
+
+def test_two_labels_at_once_on_transactions_without_label(
+    client: TestClient, session: Session
+) -> None:
+    seed(session)
+    form = {**UNLABELED_BAKERY, "label_name": "Brood, Bakker , brood"}
+    confirm = client.post("/transacties/bulk", data=form)
+    assert "Deze labels toevoegen aan de 4 gevonden transacties" in confirm.text
+    assert confirm.text.count("(nieuw label)") == 2
+    done = client.post("/transacties/bulk/uitvoeren", data=form, follow_redirects=True)
+    assert (
+        "Labels &#39;Brood&#39; en &#39;Bakker&#39; zijn toegevoegd aan 4 transacties." in done.text
+    )
+    assert "nog een label bij kunt zetten" in done.text
+    assert 'Gevonden</span><span class="tile-value">4' in done.text
+    assert all(
+        item.unlabeled_count == 0 for item in counterparty_accounts(session, AccountQuery("bakker"))
+    )
+
+
+def test_follow_up_list_keeps_the_search_but_swaps_the_without_label_filter(
+    client: TestClient, session: Session
+) -> None:
+    seed(session)
+    form = {
+        "actie": "toevoegen",
+        "label_name": "Brood",
+        "filter_query": f"tegenrekening={BAKERY}&zonder_label=1",
+    }
+    response = client.post("/transacties/bulk/uitvoeren", data=form, follow_redirects=False)
+    location = response.headers["location"]
+    assert f"tegenrekening={BAKERY}" in location
+    assert "zonder_label" not in location
+    assert "label=" in location and "vervolg=1" in location
+
+
+def test_removing_two_labels_at_once(client: TestClient, session: Session) -> None:
+    seed(session)
+    label_bakery(session, 4)
+    second = make_label(session, "Bakker")
+    for transaction in session.scalars(
+        select(Transaction).where(Transaction.counterparty_account == BAKERY)
+    ):
+        attach(session, transaction, second)
+    session.commit()
+    form = {
+        "actie": "verwijderen",
+        "label_name": "Brood, Bakker",
+        "filter_query": "label=1&label=2",
+    }
+    done = client.post("/transacties/bulk/uitvoeren", data=form, follow_redirects=True)
+    assert "zijn verwijderd van 4 transacties" in done.text
+    assert counterparty_accounts(session, AccountQuery("bakker"))[0].unlabeled_count == 4
+    unknown = {**form, "label_name": "Brood, Bestaat niet"}
+    refused = client.post("/transacties/bulk/uitvoeren", data=unknown, follow_redirects=True)
+    assert "Dat label bestaat niet" in refused.text

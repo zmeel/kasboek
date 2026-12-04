@@ -11,7 +11,9 @@ from app.services.label_service import (
     LabelInput,
     add_label_to_transaction,
     bulk_add_label,
+    bulk_add_labels,
     bulk_remove_label,
+    bulk_remove_labels,
     count_having_label,
     create_label,
     delete_label,
@@ -161,3 +163,18 @@ def test_delete_label_keeps_transactions_and_lifts_sublabels(session: Session) -
     session.refresh(child)
     assert child.parent_id is None
     assert label_names_of(session, transaction.id) == set()
+
+
+def test_bulk_add_labels_fixes_the_targets_first(session: Session) -> None:
+    first = make_transaction(session, description="Bakker")
+    second = make_transaction(session, description="Bakker")
+    bread = make_label(session, "Brood")
+    baker = make_label(session, "Bakker")
+    search = TransactionFilter(unlabeled=True)
+    assert bulk_add_labels(session, search, [bread.id, baker.id]) == 2
+    for transaction in (first, second):
+        session.refresh(transaction)
+        assert sorted(link.label_id for link in transaction.label_links) == sorted(
+            [bread.id, baker.id]
+        )
+    assert bulk_remove_labels(session, TransactionFilter(), [bread.id, baker.id]) == 2

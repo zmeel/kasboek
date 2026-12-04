@@ -545,6 +545,12 @@ ook transacties met precies dat bedrag. `%` en `_` worden letterlijk gezocht.
 5. Daarnaast: individuele selectie via checkboxes voor kleine handmatige sets.
 6. `source = 'bulk'` en `created_at` worden vastgelegd, zodat een bulkactie traceerbaar is.
 
+Meerdere labels tegelijk: scheid de namen in het labelveld met een komma. De gevonden
+transacties worden eerst vastgelegd, zodat elk label op dezelfde transacties komt (ook met het
+filter "zonder label"). Na het toevoegen met filter `zonder_label` toont de lijst dezelfde
+zoekopdracht met de toegevoegde labels in plaats van `zonder_label`, zodat er direct nog een
+label bij kan.
+
 ### 5.4 Label-regels (fase 6)
 
 Een zoekopdracht opslaan als regel: "alles wat matcht krijgt label X". Bron wordt `rule`.

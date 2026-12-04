@@ -148,7 +148,7 @@
     <h2>Labelen</h2>
     <div class="filter-row">
       <label class="grow">Label
-        <input type="text" name="label_name" list="label-options" placeholder="bestaand of nieuw label" autocomplete="off">
+        <input type="text" name="label_name" list="label-options" placeholder="bestaand of nieuw label; meerdere scheiden met een komma" autocomplete="off">
       </label>
       <fieldset>
         <legend>Toepassen op</legend>
@@ -157,8 +157,8 @@
       </fieldset>
     </div>
     <div class="actions">
-      <button type="submit" name="actie" value="toevoegen">Label toevoegen…</button>
-      <button type="submit" name="actie" value="verwijderen" class="button-secondary">Label verwijderen…</button>
+      <button type="submit" name="actie" value="toevoegen">Toevoegen…</button>
+      <button type="submit" name="actie" value="verwijderen" class="button-secondary">Verwijderen…</button>
     </div>
     {{ label_options(labels) }}
   </section>

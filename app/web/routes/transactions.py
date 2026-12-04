@@ -40,9 +40,13 @@ HTTP_NOT_FOUND = 404
 SUGGESTED_ACCOUNTS = 500  # suggestions in the filter field; the full list has its own page
 HTTP_SEE_OTHER = 303
 BULK_MESSAGES = {
-    "toegevoegd": "Label '{label}' is toegevoegd aan {count} transacties.",
-    "verwijderd": "Label '{label}' is verwijderd van {count} transacties.",
+    "toegevoegd": "{labels} toegevoegd aan {count} transacties.",
+    "verwijderd": "{labels} verwijderd van {count} transacties.",
 }
+FOLLOW_UP_NOTICE = (
+    "Je ziet nu dezelfde transacties (met wat je net hebt toegevoegd) in plaats van het "
+    "filter 'zonder label', zodat je er meteen nog een label bij kunt zetten."
+)
 BULK_ERRORS = {
     "geen_label": "Vul een label in.",
     "onbekend_label": "Dat label bestaat niet, dus er valt niets te verwijderen.",
@@ -204,13 +208,22 @@ def sort_order(value: str | None) -> SortOrder:
 def bulk_notice(session: Session, params: Any) -> str | None:
     """Message after a bulk action, built from the redirect parameters."""
     template = BULK_MESSAGES.get(params.get("bulk") or "")
-    label_id = int_value(params, "label_id", 0)
-    label = session.get(Label, label_id) if label_id else None
     if template is None:
         return None
-    label_name = label.name if label else "?"
-    message = template.format(label=label_name, count=int_value(params, "aantal", 0))
-    return " ".join(part for part in (message, rule_notice(params.get("regel"))) if part)
+    labels = labels_phrase(session, params.getlist("label_id"))
+    message = template.format(labels=labels, count=int_value(params, "aantal", 0))
+    follow_up = FOLLOW_UP_NOTICE if params.get("vervolg") else None
+    parts = (message, rule_notice(params.get("regel")), follow_up)
+    return " ".join(part for part in parts if part)
+
+
+def labels_phrase(session: Session, label_ids: list[str]) -> str:
+    """For example "Label 'Brood' is" or "Labels 'Brood' en 'Bakker' zijn"."""
+    labels = [session.get(Label, int(value)) for value in label_ids if value.isdigit()]
+    names = [f"'{label.name}'" for label in labels if label is not None] or ["'?'"]
+    if len(names) == 1:
+        return f"Label {names[0]} is"
+    return f"Labels {', '.join(names[:-1])} en {names[-1]} zijn"
 
 
 def rule_notice(outcome: str | None) -> str | None:

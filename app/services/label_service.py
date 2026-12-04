@@ -36,6 +36,8 @@ SOURCE_MANUAL = "manual"
 SOURCE_BULK = "bulk"
 LINK_COLUMNS = ["transaction_id", "label_id", "source", "created_at"]
 
+ID_BATCH_SIZE = 5000  # ids per IN (...) list, well below SQLite's variable limit
+
 
 class LabelError(ValueError):
     """Invalid label input; the message is shown to the user."""
@@ -234,13 +236,62 @@ def add_label_where(
 
 def bulk_remove_label(session: Session, search: TransactionFilter, label_id: int) -> int:
     """Remove the label from every matching transaction. Returns how many lost it."""
+    removed = remove_label_where(session, search, label_id)
+    session.commit()
+    return removed
+
+
+def bulk_add_labels(session: Session, search: TransactionFilter, label_ids: list[int]) -> int:
+    """Give every matching transaction all labels. Returns the most that got one label.
+
+    The matching transactions are fixed first: adding the first label must not change
+    which transactions get the next one (for example with the "without label" filter).
+    """
+    for label_id in label_ids:
+        require_label(session, label_id)
+    targets = fixed_targets(session, search, len(label_ids))
+    added = [
+        sum(
+            add_label_where(session, filter_conditions(target), label_id, SOURCE_BULK)
+            for target in targets
+        )
+        for label_id in label_ids
+    ]
+    session.commit()
+    return max(added, default=0)
+
+
+def bulk_remove_labels(session: Session, search: TransactionFilter, label_ids: list[int]) -> int:
+    """Remove all labels from every matching transaction. Returns the most that lost one."""
+    targets = fixed_targets(session, search, len(label_ids))
+    removed = [
+        sum(remove_label_where(session, target, label_id) for target in targets)
+        for label_id in label_ids
+    ]
+    session.commit()
+    return max(removed, default=0)
+
+
+def fixed_targets(
+    session: Session, search: TransactionFilter, label_count: int
+) -> list[TransactionFilter]:
+    """The search itself for one label; otherwise its current matches, as id batches."""
+    if label_count <= 1:
+        return [search]
+    ids = list(session.scalars(matching_ids(search)))
+    return [
+        TransactionFilter(transaction_ids=tuple(ids[start : start + ID_BATCH_SIZE]))
+        for start in range(0, len(ids), ID_BATCH_SIZE)
+    ]
+
+
+def remove_label_where(session: Session, search: TransactionFilter, label_id: int) -> int:
+    """Remove the label from every matching transaction (without commit)."""
     statement = delete(TransactionLabel).where(
         TransactionLabel.label_id == label_id,
         TransactionLabel.transaction_id.in_(matching_ids(search)),
     )
-    removed = cast(CursorResult[Any], session.execute(statement)).rowcount
-    session.commit()
-    return removed
+    return cast(CursorResult[Any], session.execute(statement)).rowcount
 
 
 def count_having_label(session: Session, search: TransactionFilter, label_id: int) -> int:
