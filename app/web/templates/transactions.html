@@ -55,17 +55,14 @@
   <details {% if chosen_labels or excluded_labels or chosen_accounts or chosen_types or params.get('min') or params.get('max') or params.get('zonder_label') or params.get('zonder_overboekingen') or chosen_counterparty_account %}open{% endif %}>
     <summary>Meer filters</summary>
     <div class="more-filters">
-      <div class="filter-group">
-        <p class="filter-group-title">Bedrag en tegenrekening</p>
-        <div class="filter-row">
-          <label>Bedrag vanaf <input type="text" inputmode="decimal" name="min" value="{{ params.get('min', '') }}" placeholder="0,00" size="8"></label>
-          <label>Bedrag tot en met <input type="text" inputmode="decimal" name="max" value="{{ params.get('max', '') }}" placeholder="0,00" size="8"></label>
-          <label class="grow">Tegenrekening
-            <input type="text" name="tegenrekening" value="{{ chosen_counterparty_account }}" list="counterparty-account-options"
-                   placeholder="IBAN of rekeningnummer" autocomplete="off">
-          </label>
-          <a href="/transacties/tegenrekeningen" class="filter-link">Alle tegenrekeningen</a>
-        </div>
+      <div class="filter-row">
+        <label>Bedrag vanaf <input type="text" inputmode="decimal" name="min" value="{{ params.get('min', '') }}" placeholder="0,00" size="8"></label>
+        <label>Bedrag tot en met <input type="text" inputmode="decimal" name="max" value="{{ params.get('max', '') }}" placeholder="0,00" size="8"></label>
+        <label class="grow">Tegenrekening
+          <input type="text" name="tegenrekening" value="{{ chosen_counterparty_account }}" list="counterparty-account-options"
+                 placeholder="IBAN of rekeningnummer" autocomplete="off">
+        </label>
+        <a href="/transacties/tegenrekeningen" class="filter-link">Alle tegenrekeningen</a>
         <datalist id="counterparty-account-options">
           {% for item in counterparty_accounts %}
           <option value="{{ item.account_number }}">{{ item.name or "" }} · {{ item.transaction_count }}×</option>
@@ -73,55 +70,50 @@
         </datalist>
       </div>
 
-      {% if accounts | length > 1 %}
-      <fieldset class="filter-group">
-        <legend class="filter-group-title">Rekening</legend>
-        <div class="check-grid">
-          {% for account in accounts %}
-          <label class="check"><input type="checkbox" name="rekening" value="{{ account.id }}" {% if account.id | string in chosen_accounts %}checked{% endif %}> {{ account.display_name }}</label>
-          {% endfor %}
-        </div>
-      </fieldset>
-      {% endif %}
-
-      <div class="filter-group">
-        <p class="filter-group-title">Labels en soort</p>
-        <div class="select-grid">
-          <div class="select-field">
-            <label>Met label
-              <select name="label" multiple size="6">
-                {% for item in labels %}
-                <option value="{{ item.label.id }}" {% if item.label.id | string in chosen_labels %}selected{% endif %}>{{ item.path }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <fieldset class="inline-choices">
-              <legend>Bij meerdere:</legend>
-              <label class="check"><input type="radio" name="labelmodus" value="een" {% if params.get('labelmodus') != 'alle' %}checked{% endif %}> minstens één</label>
-              <label class="check"><input type="radio" name="labelmodus" value="alle" {% if params.get('labelmodus') == 'alle' %}checked{% endif %}> allemaal</label>
-            </fieldset>
-          </div>
-          <label>Zonder label
-            <select name="niet_label" multiple size="6">
+      <div class="choice-grid">
+        {% if accounts | length > 1 %}
+        <label>Rekening
+          <select name="rekening" multiple size="6">
+            {% for account in accounts %}
+            <option value="{{ account.id }}" {% if account.id | string in chosen_accounts %}selected{% endif %}>{{ account.display_name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        <div class="choice-field">
+          <label>Met label
+            <select name="label" multiple size="6">
               {% for item in labels %}
-              <option value="{{ item.label.id }}" {% if item.label.id | string in excluded_labels %}selected{% endif %}>{{ item.path }}</option>
+              <option value="{{ item.label.id }}" {% if item.label.id | string in chosen_labels %}selected{% endif %}>{{ item.path }}</option>
               {% endfor %}
             </select>
           </label>
-          {% if transaction_types %}
-          <label>Mutatiesoort
-            <select name="soort" multiple size="6">
-              {% for kind in transaction_types %}
-              <option value="{{ kind }}" {% if kind in chosen_types %}selected{% endif %}>{{ kind }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          {% endif %}
+          <fieldset class="inline-choices">
+            <legend>Bij meerdere:</legend>
+            <label class="check"><input type="radio" name="labelmodus" value="een" {% if params.get('labelmodus') != 'alle' %}checked{% endif %}> minstens één</label>
+            <label class="check"><input type="radio" name="labelmodus" value="alle" {% if params.get('labelmodus') == 'alle' %}checked{% endif %}> allemaal</label>
+          </fieldset>
         </div>
-        <p class="muted small">Meerdere kiezen: Ctrl (Windows) of Cmd (Mac) ingedrukt houden tijdens het klikken.</p>
+        <label>Zonder label
+          <select name="niet_label" multiple size="6">
+            {% for item in labels %}
+            <option value="{{ item.label.id }}" {% if item.label.id | string in excluded_labels %}selected{% endif %}>{{ item.path }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% if transaction_types %}
+        <label>Mutatiesoort
+          <select name="soort" multiple size="6">
+            {% for kind in transaction_types %}
+            <option value="{{ kind }}" {% if kind in chosen_types %}selected{% endif %}>{{ kind }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
       </div>
+      <p class="muted small">Meerdere kiezen in een lijst: Ctrl (Windows) of Cmd (Mac) ingedrukt houden tijdens het klikken.</p>
 
-      <div class="filter-group switches">
+      <div class="filter-row">
         <label class="check"><input type="checkbox" name="zonder_label" value="1" {% if params.get('zonder_label') %}checked{% endif %}> Alleen transacties zonder enig label</label>
         <label class="check"><input type="checkbox" name="zonder_overboekingen" value="1" {% if params.get('zonder_overboekingen') %}checked{% endif %}> Interne overboekingen verbergen</label>
       </div>

@@ -5,7 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Label, Transaction, TransactionLabel
-from tests.factories import attach, make_label, make_transaction
+from app.web.templating import asset_version
+from tests.factories import attach, make_account, make_label, make_transaction
 
 HTMX = {"HX-Request": "true"}
 
@@ -114,3 +115,19 @@ def test_toggle_internal_transfer(client: TestClient, session: Session) -> None:
     response = client.post(f"/transacties/{rows[0].id}/overboeking", data={"is_internal": "true"})
     assert "overboeking tussen eigen rekeningen" in response.text
     assert "handmatig ingesteld" in response.text
+
+
+def test_stylesheet_url_changes_with_its_content(client: TestClient) -> None:
+    page = client.get("/transacties")
+    assert f"/static/app.css?v={asset_version()}" in page.text
+    assert len(asset_version()) == 10
+
+
+def test_all_choice_lists_are_selects(client: TestClient, session: Session) -> None:
+    make_account(session, "NL00TEST0000000002")
+    make_transaction(session, transaction_type="Incasso")
+    session.commit()
+    page = client.get("/transacties?rekening=1")
+    for name in ("rekening", "label", "niet_label", "soort"):
+        assert f'<select name="{name}" multiple' in page.text
+    assert '<option value="1" selected>' in page.text

@@ -164,19 +164,13 @@ fieldset { border: none; margin: 0; padding: 0; }
 legend { padding: 0; margin-bottom: 0.25rem; }
 label.check { flex-direction: row !important; align-items: center; gap: 0.4rem; color: var(--text) !important; }
 details summary { cursor: pointer; color: var(--accent); margin-bottom: 0.75rem; }
-.more-filters { display: grid; gap: 1rem; }
-.filter-group { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.filter-group-title { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--text); text-transform: uppercase; letter-spacing: 0.03em; }
-fieldset.filter-group > legend { float: left; width: 100%; margin-bottom: 0.5rem; }
-fieldset.filter-group > legend + * { clear: both; }
-.filter-link { font-size: 0.875rem; padding-bottom: 0.55rem; }
+.more-filters { display: grid; gap: 0.75rem; }
+.more-filters > p { margin: -0.25rem 0 0; }
 .more-filters .filter-row .grow { flex: 0 1 22rem; }
-.filter-group.switches { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
-.filter-group .muted.small { margin: 0; }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.35rem 1rem; }
-.select-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem 1rem; align-items: start; }
-.select-grid label:not(.check), .select-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; color: var(--muted); }
-.select-grid select { width: 100%; min-width: 0; }
+.filter-link { font-size: 0.875rem; padding-bottom: 0.55rem; }
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem 1rem; align-items: start; }
+.choice-grid label:not(.check), .choice-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; color: var(--muted); }
+.choice-grid select { width: 100%; min-width: 0; }
 .inline-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; font-size: 0.875rem; }
 .inline-choices > legend { float: left; margin: 0; padding: 0; }
 

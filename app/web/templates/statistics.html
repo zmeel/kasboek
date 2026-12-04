@@ -3,8 +3,8 @@
 {% block title %}Statistieken · Kasboek{% endblock %}
 {% block scripts %}
 {% if selection %}
-<script src="{{ url_for('static', path='chart.umd.min.js') }}" defer></script>
-<script src="{{ url_for('static', path='charts.js') }}" defer></script>
+<script src="{{ url_for('static', path='chart.umd.min.js') }}?v={{ asset_version }}" defer></script>
+<script src="{{ url_for('static', path='charts.js') }}?v={{ asset_version }}" defer></script>
 {% endif %}
 {% endblock %}
 

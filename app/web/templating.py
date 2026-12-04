@@ -1,5 +1,6 @@
 """Shared Jinja2 template setup, including Dutch formatting filters."""
 
+import hashlib
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -9,6 +10,8 @@ from fastapi.templating import Jinja2Templates
 from app.money import format_amount, group_thousands
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
+STATIC_DIR = Path(__file__).parent / "static"
+VERSION_LENGTH = 10
 DUTCH_DATE_FORMAT = "%d-%m-%Y"
 WEEKDAY_ABBREVIATIONS = ("ma", "di", "wo", "do", "vr", "za", "zo")  # ISO order
 MONTH_ABBREVIATIONS = (
@@ -73,7 +76,20 @@ def create_templates() -> Jinja2Templates:
     templates.env.filters["decimal"] = format_decimal
     templates.env.filters["percent"] = format_percent
     templates.env.globals["weekday_names"] = WEEKDAY_NAMES
+    templates.env.globals["asset_version"] = asset_version()
     return templates
+
+
+def asset_version() -> str:
+    """Short hash of the CSS and JavaScript files, appended to their URLs ("?v=...").
+
+    It changes with every change to those files, so browsers load the new version instead
+    of an old copy from their cache.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(STATIC_DIR.glob("*.[cj]s")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:VERSION_LENGTH]
 
 
 templates = create_templates()
