@@ -105,6 +105,10 @@ kasboek/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pyproject.toml
+├── requirements.txt            # directe pakketten, vaste versies
+├── requirements.lock           # alle pakketten met hash (scripts/lock_requirements.sh)
+├── requirements-dev.txt
+├── scripts/lock_requirements.sh
 ├── SPEC.md
 └── CLAUDE.md
 ```
@@ -734,6 +738,11 @@ Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke up
 
 - `Dockerfile`: `python:3.12-slim`, niet-root gebruiker, dependencies vóór de broncode
   kopiëren (layer-caching), `HEALTHCHECK` op `/health`.
+- Dependencies: `requirements.txt` noemt de directe pakketten met vaste versie;
+  `requirements.lock` (gemaakt door `scripts/lock_requirements.sh`, met uv in de
+  Python-image) bevat álle pakketten van het image met versie en SHA-256-hash. Het image
+  installeert alleen de lockfile, met `--require-hashes`. Zo draait wat de
+  kwetsbaarhedencontrole van Notities leest.
 - Bij het starten: `alembic upgrade head`, daarna `uvicorn`.
 - `docker-compose.yml`:
   - poort instelbaar via `.env` (voorbeeld in `.env.example`): `KASBOEK_PORT` (standaard

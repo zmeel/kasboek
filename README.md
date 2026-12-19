@@ -38,7 +38,8 @@ docker compose up -d --build
 Open daarna <http://127.0.0.1:8765>. De database staat in `data/kasboek.db` en wordt bij
 het starten automatisch aangemaakt of bijgewerkt.
 
-**Bijwerken:** `git pull` en daarna opnieuw `docker compose up -d --build`.
+**Bijwerken:** `git pull` en daarna `docker compose build --pull && docker compose up -d`.
+`--pull` haalt ook een bijgewerkte Python-basisimage op.
 
 > Kasboek heeft geen inlog. Zet `KASBOEK_BIND_ADDRESS=0.0.0.0` alleen als je het vanaf
 > andere apparaten in je thuisnetwerk wilt gebruiken, en zet de poort nooit open naar
@@ -55,6 +56,20 @@ naar `data/kasboek.db`, en `docker compose up -d`.
 pip install -r requirements-dev.txt
 ruff format . && ruff check . && mypy app && pytest
 ```
+
+### Pakketten bijwerken
+
+Het image installeert de exacte versies uit `requirements.lock`, met de SHA-256-hash van
+elk bestand. Daarin staan ook de pakketten waar die uit `requirements.txt` van afhangen.
+Na een wijziging in `requirements.txt` maak je de lockfile opnieuw (nodig: Docker):
+
+```bash
+sh scripts/lock_requirements.sh
+docker compose build && docker compose up -d
+```
+
+Commit daarna `requirements.txt` en `requirements.lock` samen. Het script draait ook
+zonder wijziging: dan krijgen de onderliggende pakketten hun nieuwste toegestane versie.
 
 De volledige specificatie staat in [SPEC.md](SPEC.md), de werkafspraken en codeerregels in
 [CLAUDE.md](CLAUDE.md). Een nieuwe bank toevoegen: zie "Nieuwe bank of financiële instelling toevoegen" in CLAUDE.md.

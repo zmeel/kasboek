@@ -22,6 +22,7 @@ ruff check . && ruff format --check . # lint + format
 mypy app                             # type check (strict)
 alembic revision --autogenerate -m "beschrijving"  # nieuwe migratie
 alembic upgrade head                 # migraties toepassen
+sh scripts/lock_requirements.sh      # requirements.lock opnieuw maken na een wijziging in requirements.txt (Docker)
 ```
 
 Draai vóór iedere commit: `ruff format . && ruff check . && mypy app && pytest`.

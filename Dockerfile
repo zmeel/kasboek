@@ -13,9 +13,12 @@ RUN useradd --create-home --uid 1000 kasboek \
 
 WORKDIR /app
 
-# Dependencies first, so code changes do not invalidate this layer.
-COPY requirements.txt ./
-RUN pip install -r requirements.txt
+# Dependencies first, so code changes do not invalidate this layer. requirements.lock
+# (scripts/lock_requirements.sh) holds the exact version and SHA-256 hash of every package,
+# also those requirements.txt pulls in, so the image runs what the lockfile says and
+# --require-hashes refuses any other file.
+COPY requirements.lock ./
+RUN pip install --require-hashes -r requirements.lock
 
 COPY alembic.ini ./
 COPY migrations ./migrations
