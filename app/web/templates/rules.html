@@ -45,7 +45,7 @@
             <button type="submit" class="button-secondary">Nu toepassen</button>
           </form>
           <form method="post" action="/regels/{{ rule.id }}/verwijderen" class="inline-form"
-                onsubmit="return confirm('Deze regel verwijderen? Labels die hij al gaf blijven staan.');">
+                data-confirm="Deze regel verwijderen? Labels die hij al gaf blijven staan.">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
         </div></td>

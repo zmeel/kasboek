@@ -41,6 +41,9 @@ Draai vóór iedere commit: `ruff format . && ruff check . && mypy app && pytest
    `tests/fixtures/` staan in `.gitignore`.
 5. **Geen externe netwerkverbindingen** in de app: geen CDN's (HTMX en Chart.js staan in
    `app/web/static/`), geen telemetrie.
+7. **Geen inline JavaScript** in templates (`onclick=`, `<script>` met code): de
+   Content-Security-Policy blokkeert het. Gebruik een `data-`attribuut en `app/web/static/app.js`.
+   Wijzigende routes zijn POST; `app/web/security.py` weigert ze van andere sites (SPEC §8.1).
 6. Schemawijzigingen **alleen via Alembic-migraties**, nooit `create_all()` in productiecode.
    Migraties draaien met foreign keys uit (zie `migrations/env.py`); nieuwe kolom bij voorkeur
    via `op.add_column` zonder batch. Test iedere migratie op een database mét data.

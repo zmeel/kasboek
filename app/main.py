@@ -24,6 +24,7 @@ from app.web.routes import (
     transactions,
     valuations,
 )
+from app.web.security import install_security
 from app.web.upload_store import PendingUploadStore
 
 STATIC_DIR = Path(__file__).parent / "web" / "static"
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     keep_uploads_in_memory(settings)
     app = FastAPI(title="Kasboek", docs_url=None, redoc_url=None)
     app.state.settings = settings
+    install_security(app, settings)
     app.state.session_factory = create_session_factory(create_db_engine(settings.db_path))
     refresh_derived_data(app.state.session_factory)
     app.state.upload_store = PendingUploadStore()

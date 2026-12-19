@@ -51,7 +51,7 @@
           {% if account.is_manual %}
           <a href="/rekeningen/{{ account.id }}" class="button button-secondary">Boekingen en rente</a>
           <form method="post" action="/rekeningen/{{ account.id }}/verwijderen" class="inline-form"
-                onsubmit="return confirm('Rekening {{ account.account_number }} verwijderen? De gespiegelde overboekingen en met de hand ingevoerde boekingen (rente) verdwijnen, en overboekingen ernaartoe tellen weer als inkomsten of uitgaven.');">
+                data-confirm="Rekening {{ account.account_number }} verwijderen? De gespiegelde overboekingen en met de hand ingevoerde boekingen (rente) verdwijnen, en overboekingen ernaartoe tellen weer als inkomsten of uitgaven.">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
           {% endif %}

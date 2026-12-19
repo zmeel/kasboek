@@ -31,8 +31,8 @@
         {% endfor %}
       </select>
     </label>
-    <label>Van <input type="date" name="van" value="{{ period.start.isoformat() }}" onchange="this.form.periode.value='{{ custom_choice.value }}'"></label>
-    <label>Tot en met <input type="date" name="tot" value="{{ period.end.isoformat() }}" onchange="this.form.periode.value='{{ custom_choice.value }}'"></label>
+    <label>Van <input type="date" name="van" value="{{ period.start.isoformat() }}" data-sets-period="{{ custom_choice.value }}"></label>
+    <label>Tot en met <input type="date" name="tot" value="{{ period.end.isoformat() }}" data-sets-period="{{ custom_choice.value }}"></label>
     <label>Bedragen
       <select name="maatstaf">
         {% for measure, name in measure_names.items() %}

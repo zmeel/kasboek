@@ -13,6 +13,9 @@ from app.db.migrations import upgrade_to_head
 from app.db.session import create_db_engine, create_session_factory
 from app.main import create_app
 
+# The test client acts like a browser on Kasboek itself: allowed host, same origin.
+LOCAL_URL = "http://localhost"
+
 
 @pytest.fixture
 def db_path(tmp_path: Path) -> Path:
@@ -40,5 +43,6 @@ def session(engine: Engine) -> Iterator[Session]:
 @pytest.fixture
 def client(db_path: Path) -> Iterator[TestClient]:
     """HTTP client for the app, backed by the test database."""
-    with TestClient(create_app(Settings(db_path=db_path))) as client:
+    app = create_app(Settings(db_path=db_path))
+    with TestClient(app, base_url=LOCAL_URL, headers={"Origin": LOCAL_URL}) as client:
         yield client

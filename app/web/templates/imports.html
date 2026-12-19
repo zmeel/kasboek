@@ -49,7 +49,7 @@
         <td class="num">{{ item.batch.rows_failed }}</td>
         <td>
           <form method="post" action="/importeren/{{ item.batch.id }}/verwijderen"
-                onsubmit="return confirm('Deze import en de {{ item.batch.rows_imported }} transacties ervan verwijderen? Labels op die transacties gaan ook verloren.');">
+                data-confirm="Deze import en de {{ item.batch.rows_imported }} transacties ervan verwijderen? Labels op die transacties gaan ook verloren.">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
         </td>

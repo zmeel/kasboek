@@ -134,7 +134,8 @@ def test_delete_all_labels_needs_confirmation(client: TestClient, session: Sessi
 def test_delete_all_labels_from_admin_page(client: TestClient, session: Session) -> None:
     seed(session)
     page = client.get("/beheer")
-    assert "Opnieuw beginnen met labelen" in page.text
+    assert "<title>Beheer · Kasboek</title>" in page.text
+    assert page.text.count("Opnieuw beginnen met labelen") == 1
     done = client.post("/beheer/labels-verwijderen", data={"bevestigd": "1"})
     assert "Verwijderd: 2 labels, 2 tags en 0 labelregels." in done.text
     session.expire_all()

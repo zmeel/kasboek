@@ -2,7 +2,7 @@
 {% from "_macros.html" import amount %}
 {% block title %}Transactie · Kasboek{% endblock %}
 {% block content %}
-<p><a href="/transacties" onclick="if (history.length > 1) { history.back(); return false; }">← Terug</a></p>
+<p><a href="/transacties" data-history-back>← Terug</a></p>
 <h1>{{ transaction.description or transaction.counterparty_name or "Transactie" }}</h1>
 
 <section class="panel">

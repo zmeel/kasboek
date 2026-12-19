@@ -45,7 +45,7 @@
   <p class="muted">Alle transacties met <strong>{{ label.name }}</strong> krijgen {{ "de gekozen tag" if label.is_tag else "het gekozen label" }};
     daarna wordt {{ label.name }} verwijderd.{% if label.children %} Sublabels verhuizen mee.{% endif %}</p>
   <form method="post" action="/labels/{{ label.id }}/samenvoegen" class="upload-form"
-        onsubmit="return confirm('{{ label.name }} samenvoegen? Dit kan niet ongedaan worden gemaakt.');">
+        data-confirm="{{ label.name }} samenvoegen? Dit kan niet ongedaan worden gemaakt.">
     <select name="target_id" aria-label="Samenvoegen met">
       {% for item in merge_targets %}<option value="{{ item.label.id }}">{{ item.path }}</option>{% endfor %}
     </select>
@@ -58,7 +58,7 @@
   <h2>Verwijderen</h2>
   <p class="muted">De transacties blijven bestaan; alleen {{ "de tag" if label.is_tag else "het label" }} verdwijnt.{% if label.children %} Sublabels worden hoofdlabels.{% endif %}</p>
   <form method="post" action="/labels/{{ label.id }}/verwijderen"
-        onsubmit="return confirm('{{ kind_name | capitalize }} {{ label.name }} verwijderen?');">
+        data-confirm="{{ kind_name | capitalize }} {{ label.name }} verwijderen?">
     <button type="submit" class="button-danger">{{ kind_name | capitalize }} verwijderen</button>
   </form>
 </section>

@@ -43,7 +43,10 @@ het starten automatisch aangemaakt of bijgewerkt.
 
 > Kasboek heeft geen inlog. Zet `KASBOEK_BIND_ADDRESS=0.0.0.0` alleen als je het vanaf
 > andere apparaten in je thuisnetwerk wilt gebruiken, en zet de poort nooit open naar
-> internet.
+> internet. Zet dan ook in `.env` de adressen waarmee je Kasboek opent in
+> `KASBOEK_ALLOWED_HOSTS`, bijvoorbeeld `KASBOEK_ALLOWED_HOSTS=192.168.1.20,nas.local`.
+> Kasboek weigert andere namen (antwoord "Invalid host header"); `127.0.0.1` en `localhost`
+> werken altijd.
 
 ## Backup terugzetten
 

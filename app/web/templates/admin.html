@@ -1,18 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Beheer · Kasboek
-<section class="panel">
-  <h2>Opnieuw beginnen met labelen</h2>
-  <p>Verwijder alle labels, tags en labelregels in één keer. De transacties, rekeningen en imports blijven
-    bestaan; ze hebben daarna alleen geen label en geen tags meer. Dit kan niet ongedaan worden gemaakt:
-    download eerst een backup als je twijfelt.</p>
-  <form method="post" action="/beheer/labels-verwijderen"
-        onsubmit="return confirm('Alle labels, tags en labelregels verwijderen? Dit kan niet ongedaan worden gemaakt.');">
-    <p><label class="check"><input type="checkbox" name="bevestigd" value="1" required>
-      Ja, verwijder alle {{ info.label_count | thousands }} labels en tags en alle {{ info.rule_count | thousands }} labelregels</label></p>
-    <button type="submit" class="button-danger">Alles verwijderen</button>
-  </form>
-</section>
-{% endblock %}
+{% block title %}Beheer · Kasboek{% endblock %}
 {% block content %}
 <h1>Beheer</h1>
 
@@ -53,7 +40,7 @@
     bestaan; ze hebben daarna alleen geen label en geen tags meer. Dit kan niet ongedaan worden gemaakt:
     download eerst een backup als je twijfelt.</p>
   <form method="post" action="/beheer/labels-verwijderen"
-        onsubmit="return confirm('Alle labels, tags en labelregels verwijderen? Dit kan niet ongedaan worden gemaakt.');">
+        data-confirm="Alle labels, tags en labelregels verwijderen? Dit kan niet ongedaan worden gemaakt.">
     <p><label class="check"><input type="checkbox" name="bevestigd" value="1" required>
       Ja, verwijder alle {{ info.label_count | thousands }} labels en tags en alle {{ info.rule_count | thousands }} labelregels</label></p>
     <button type="submit" class="button-danger">Alles verwijderen</button>

@@ -13,4 +13,5 @@ services:
       KASBOEK_DB_PATH: /data/kasboek.db
       KASBOEK_MAX_UPLOAD_MB: "10"
       KASBOEK_LOG_LEVEL: info
+      KASBOEK_ALLOWED_HOSTS: ${KASBOEK_ALLOWED_HOSTS:-}
     restart: unless-stopped

@@ -62,7 +62,7 @@
         <td>
           {% if booking.origin == "manual" %}
           <form method="post" action="/rekeningen/{{ account.id }}/boekingen/{{ booking.id }}/verwijderen" class="inline-form"
-                onsubmit="return confirm('Deze boeking verwijderen?');">
+                data-confirm="Deze boeking verwijderen?">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
           {% endif %}

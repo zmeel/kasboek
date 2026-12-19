@@ -747,15 +747,34 @@ Responsief, werkt zonder JavaScript-framework; HTMX alleen voor gedeeltelijke up
 - `docker-compose.yml`:
   - poort instelbaar via `.env` (voorbeeld in `.env.example`): `KASBOEK_PORT` (standaard
     `8765`) en `KASBOEK_BIND_ADDRESS` (standaard `127.0.0.1`, alleen lokaal; `0.0.0.0` voor
-    het thuisnetwerk). In de container luistert de app altijd op poort 8000;
+    het thuisnetwerk) en `KASBOEK_ALLOWED_HOSTS` (extra hostnamen, zie §8.1). In de
+    container luistert de app altijd op poort 8000;
   - volume `./data:/data`;
   - `KASBOEK_DB_PATH=/data/kasboek.db`.
 - Configuratie via environment-variabelen (`app/config.py`): DB-pad, max. uploadgrootte
-  (standaard 10 MB), log-niveau.
+  (standaard 10 MB), log-niveau, toegestane hostnamen.
 
 ### 8.1 Beveiliging en privacy
 
 - Single-user applicatie, standaard alleen op localhost.
+- Zonder inlog vertrouwt Kasboek iedere browser die erbij kan. `app/web/security.py`
+  voorkomt dat andere websites die browser misbruiken:
+  - **Host-controle** (DNS rebinding): Starlette `TrustedHostMiddleware`; alleen
+    `127.0.0.1`, `localhost` (altijd, ook voor de healthcheck) en de namen uit
+    `KASBOEK_ALLOWED_HOSTS` (kommagescheiden). Andere namen: 400.
+  - **Origin-controle** (CSRF): POST, PUT, PATCH en DELETE alleen als `Origin` gelijk is aan
+    de `Host` (naam en poort). Ontbreekt `Origin` of is die `null`, dan beslist
+    `Sec-Fetch-Site` (alleen `same-origin` of `none`). Zonder beide: 403.
+  - **Uploadgrootte**: een `Content-Length` boven de limiet plus 1 MB wordt vooraf geweigerd
+    (413), zodat de body niet eerst wordt ontvangen.
+  - **Headers** op ieder antwoord: `Content-Security-Policy: default-src 'self';
+    style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none';
+    base-uri 'none'; form-action 'self'`, `X-Frame-Options: DENY`,
+    `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (niet `no-referrer`:
+    dan stuurt Chromium `Origin: null` bij formulieren).
+  - Geen inline JavaScript in templates (de CSP blokkeert het): gedrag via `data-`attributen
+    in `static/app.js` (`data-confirm`, `data-sets-period`, `data-history-back`). Een test
+    bewaakt dat templates geen `on...=`-attributen hebben.
 - Geen CDN's, geen telemetrie, geen externe requests.
 - Jinja autoescape aan; alle SQL via SQLAlchemy-parameters.
 - Uploads: alleen `.csv`, groottelimiet, nooit op schijf bewaard buiten de DB.

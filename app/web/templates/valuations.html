@@ -73,7 +73,7 @@
         <td class="num nowrap">{{ amount(item.total_cents) }}</td>
         <td>
           <form method="post" action="/rekeningen/{{ account.id }}/waarde/{{ valuation.id }}/verwijderen" class="inline-form"
-                onsubmit="return confirm('Deze waardering verwijderen?');">
+                data-confirm="Deze waardering verwijderen?">
             <button type="submit" class="button-danger">Verwijderen</button>
           </form>
         </td>
